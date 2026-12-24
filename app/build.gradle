@@ -1,0 +1,32 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'app.redfloja'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId 'app.redfloja'
+        minSdk 26
+        targetSdk 34
+        versionCode 1
+        versionName '1.0'
+    }
+
+    buildTypes {
+        release {
+            // Sin ofuscar, para que el APK se pueda comparar con este código.
+            minifyEnabled false
+            // Firma de prueba: alcanza para instalarla en tu teléfono.
+            signingConfig signingConfigs.debug
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_11
+        targetCompatibility JavaVersion.VERSION_11
+    }
+}
+
+// Sin dependencias a propósito: nada de publicidad, estadísticas ni código de terceros.
