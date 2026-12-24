@@ -4,8 +4,8 @@ App de Android para probar otras apps con mala conexión: retraso, variación, p
 límite de velocidad y cortes. Todo pasa dentro del teléfono: no hay servidores, cuentas, publicidad,
 estadísticas ni código de terceros.
 
-**Estado:** el motor de red está probado con tráfico real en Linux. La app de Android todavía no se
-compiló ni se probó en un teléfono.
+**Estado:** el motor de red está probado con tráfico real en Linux. La app compila, pero todavía no
+se probó en un teléfono.
 
 ## Cómo obtener el APK
 
