@@ -84,6 +84,6 @@ tocar('Personalizado'); tocar('Sin conexión'); time.sleep(1); foto('6-sin-conex
 t('"Sin conexión" corta de verdad',pedir(5) is None)
 tocar('Detener'); time.sleep(3); foto('7-detenida')
 t('al detener se cierra la VPN',not tunel()); t('al detener se va el botón',boton() is None)
-m=pedir(); t('la red vuelve a la normalidad',rapido(m),f'{m} ms, {estado()}')
+ms=[pedir() for _ in range(3)]; t('la red vuelve a la normalidad',None not in ms and rapido(sorted(ms)[1]),f'{ms} ms, {estado()}')
 log=sh(f'logcat -d -b crash'); t('ningún cierre inesperado',P not in log,log[-1500:] if P in log else '')
 print('FALLAS:',mal); os._exit(mal>0)
