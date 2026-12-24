@@ -21,7 +21,13 @@ def pedir(espera=8,quien="shell"):
     r=sh(f"su {quien} sh -c 'a=$(date +%s%N); sleep 2 | nc -w {espera} 10.0.2.2 8001 | {{ read r; echo $r $(( ($(date +%s%N)-a)/1000000 )); }}'",t=espera+20)
     m=re.fullmatch(r'hola (\d+)',r); return int(m[1]) if m else None
 def lento(m): return m is not None and 750<m<1300
-def rapido(m): return m is not None and m<300
+def igual_que_control():
+    """Compara la app elegida con root, que nunca pasa por la VPN. El Android virtual suma a veces 500 ms
+    a cualquiera de los dos, incluso sin la app abierta, así que un tiempo suelto no dice nada."""
+    a,b=[],[]
+    for _ in range(5): a.append(pedir()); b.append(pedir(quien='root'))
+    ok=None not in a+b and sorted(a)[2]-sorted(b)[2]<150
+    return ok,f'app {a} ms, control {b} ms, {estado()}'
 def estado():
     x=sh("dumpsys notification --noredact | grep android.title=")
     return 'pausa' if 'en pausa' in x else 'activa' if 'Simulando' in x else 'nada'
@@ -61,9 +67,7 @@ for _ in range(30):
     time.sleep(3)
 else:
     for c in ('ip -o addr','ip route get 10.0.2.2','dumpsys connectivity | grep -m5 NetworkAgentInfo','dumpsys wifi | grep -m3 -i "wi-fi is"'): print('DIAG ',c,'=>',sh(c)[:900])
-antes=[pedir() for _ in range(7)]
-print('DIAG  antes de abrir la app, usuario shell:',antes,' root:',[pedir(quien='root') for _ in range(5)])
-t('red normal antes de empezar',rapido(base),f'{base} ms')
+t('red normal antes de empezar',base is not None and igual_que_control()[0],f'{base} ms')
 # Se elige el usuario "shell" como app a probar, con 400 ms de retraso.
 xml=("<map><int name='retraso' value='400'/><int name='variacion' value='0'/><int name='perdida' value='0'/><int name='bajada' value='0'/>"
  "<int name='subida' value='0'/><int name='cortes' value='0'/><boolean name='flotante' value='true'/><set name='apps'><string>com.android.shell</string></set></map>")
@@ -77,8 +81,7 @@ m=pedir(); t('la app elegida recibe el retraso',lento(m),f'{m} ms, {estado()}')
 sh('input keyevent HOME'); time.sleep(2); t('casi no gasta procesador de fondo',cpu('activa, de fondo')<3); b=boton(); foto('3-flotante-on'); t('el botón queda sobre otras apps',b is not None,str(b))
 if b:
     sh(f'input tap {b[0]} {b[1]}'); time.sleep(1.5); foto('4-flotante-off')
-    print('DIAG  en pausa:',[pedir() for _ in range(5)])
-    m=pedir(); t('un toque apaga la simulación',rapido(m),f'{m} ms, {estado()}'); t('la VPN sigue abierta en pausa',tunel())
+    t('un toque apaga la simulación',*igual_que_control()); t('la VPN sigue abierta en pausa',tunel())
     sh(f'input tap {b[0]} {b[1]}'); time.sleep(1.5)
     m=pedir(); t('otro toque la prende',lento(m),f'{m} ms, {estado()}')
     sh(f'input swipe {b[0]} {b[1]} {b[0]+400} {b[1]+500} 600'); time.sleep(1.5); c=boton()
@@ -96,7 +99,6 @@ tocar('Personalizado'); tocar('Sin conexión'); time.sleep(1); foto('6-sin-conex
 t('"Sin conexión" corta de verdad',pedir(5) is None)
 tocar('Detener'); time.sleep(3); foto('7-detenida')
 t('al detener se cierra la VPN',not tunel()); t('al detener se va el botón',boton() is None)
-t('detenida no gasta procesador',cpu('detenida')<1); ms=[pedir() for _ in range(7)]; print('DIAG  detenida, usuario shell:',ms,' root (nunca pasó por la VPN):',[pedir(quien='root') for _ in range(5)]); t('la red vuelve a la normalidad',None not in ms and rapido(sorted(ms)[2]),f'{ms} ms, {estado()}')
-sh(f'am force-stop {P}'); time.sleep(3); print('DIAG  con la app cerrada:',[pedir() for _ in range(5)],sh('ping -c 5 -i 0.3 10.0.2.2 | tail -2')); print('DIAG  reglas:',sh('ip rule | grep -iE "tun|2000"'))
+t('detenida no gasta procesador',cpu('detenida')<1); t('la red vuelve a la normalidad',*igual_que_control())
 log=sh(f'logcat -d -b crash'); t('ningún cierre inesperado',P not in log,log[-1500:] if P in log else '')
 print('FALLAS:',mal); os._exit(mal>0)
