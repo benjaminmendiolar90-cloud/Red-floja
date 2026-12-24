@@ -40,11 +40,11 @@ def boton():
     m=re.search(r'frame=\[(-?\d+),(-?\d+)\]\[(\d+),(\d+)\]',d[i:i+6000])
     if not m: return None
     a=list(map(int,m.groups())); return (a[0]+a[2])//2,(a[1]+a[3])//2
-def tunel(): return 'tun' in sh('ip -o link | grep tun')
+def tunel(): return '10.111.222.1' in sh('ip -4 -o addr')
 
 adb('root'); time.sleep(3); adb('wait-for-device')
 r=adb('install','-g',APK,t=180); t('se instala',r.returncode==0,r.stderr[-200:])
-sh(f'appops set {P} ACTIVATE_VPN allow; appops set {P} SYSTEM_ALERT_WINDOW allow; logcat -c')
+sh(f'appops set {P} SYSTEM_ALERT_WINDOW allow; logcat -c')
 sh('settings put global hide_error_dialogs 1')
 uid=sh(f'stat -c %u /data/data/{P}'); D=f'/data/data/{P}/shared_prefs'
 for _ in range(30):
@@ -61,7 +61,7 @@ open('/tmp/ajustes.xml','w').write("<?xml version='1.0' encoding='utf-8' standal
 adb('push','/tmp/ajustes.xml','/data/local/tmp/ajustes.xml')
 sh(f'mkdir -p {D}; cp /data/local/tmp/ajustes.xml {D}/; chown -R {uid}:{uid} {D}; chmod 771 {D}; chmod 660 {D}/ajustes.xml; restorecon -R /data/data/{P}')
 sh(f'am start -W -n {P}/.MainActivity'); time.sleep(3); foto('1-inicio'); print('VEO  ',re.findall(r' text="([^"]+)"[^>]*bounds="([^"]+)"',pantalla()))
-tocar('Empezar'); time.sleep(2); foto('2-activa')
+tocar('Empezar'); foto('2-permiso'); tocar('OK'); time.sleep(2); foto('2-activa')
 t('la VPN local arranca',tunel())
 m=pedir(); t('la app elegida recibe el retraso',lento(m),f'{m} ms, {estado()}')
 sh('input keyevent HOME'); time.sleep(2); b=boton(); foto('3-flotante-on'); t('el botón queda sobre otras apps',b is not None,str(b))
@@ -72,6 +72,7 @@ if b:
     m=pedir(); t('otro toque la prende',lento(m),f'{m} ms, {estado()}')
     sh(f'input swipe {b[0]} {b[1]} {b[0]+400} {b[1]+500} 600'); time.sleep(1.5); c=boton()
     t('se arrastra',c is not None and abs(c[0]-b[0]-400)<60 and abs(c[1]-b[1]-500)<60,str(c)); foto('5-movido')
+    print('     tras arrastrar:',estado())
     m=pedir(); t('arrastrar no cambia el estado',lento(m),f'{m} ms, {estado()}')
     sh(f'input swipe {c[0]} {c[1]} {c[0]} {c[1]} 900'); time.sleep(3)
     t('mantener apretado no cambia el estado',estado()=='activa',estado())
