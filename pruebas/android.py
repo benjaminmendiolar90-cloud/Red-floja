@@ -1,0 +1,72 @@
+"""Prueba la app instalada en un Android virtual con root. Uso: python3 android.py red-floja.apk CARPETA_CAPTURAS"""
+import http.server, os, re, subprocess, sys, threading, time
+APK, OUT = sys.argv[1:3]; os.makedirs(OUT, exist_ok=True)
+P='app.redfloja'; mal=0
+def adb(*a,t=60): return subprocess.run(['adb',*a],capture_output=True,text=True,timeout=t)
+def sh(c,t=60): return adb('shell',c,t=t).stdout.strip()
+def t(n,ok,d=''):
+    global mal; mal+=not ok; print('OK   ' if ok else 'FALLA',n,d,flush=True)
+def foto(n):
+    with open(f'{OUT}/{n}.png','wb') as f: f.write(subprocess.run(['adb','exec-out','screencap','-p'],capture_output=True,timeout=60).stdout)
+class H(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        self.send_response(200); self.send_header('Content-Length','4'); self.end_headers(); self.wfile.write(b'hola')
+    def log_message(self,*a): pass
+threading.Thread(target=http.server.ThreadingHTTPServer(('127.0.0.1',8000),H).serve_forever,daemon=True).start()
+def pedir(espera=8):
+    """Tiempo de conexión en ms de un pedido hecho por la app elegida (el usuario shell), o None si no llega."""
+    r=sh(f"su shell curl -s -m {espera} -w ' %{{time_connect}}' http://10.0.2.2:8000/",t=espera+20)
+    m=re.fullmatch(r'hola ([\d.]+)',r); return float(m[1])*1000 if m else None
+def nodo(txt):
+    for _ in range(8):
+        x=sh('uiautomator dump /sdcard/u.xml >/dev/null; cat /sdcard/u.xml')
+        m=re.search(r'text="'+re.escape(txt)+r'"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"',x)
+        if m: a=list(map(int,m.groups())); return (a[0]+a[2])//2,(a[1]+a[3])//2
+        time.sleep(1.5)
+def tocar(txt):
+    p=nodo(txt)
+    if not p: foto('no-aparece'); raise SystemExit(f'No aparece "{txt}"')
+    sh(f'input tap {p[0]} {p[1]}'); time.sleep(2)
+def boton():
+    d=sh('dumpsys window windows'); i=d.find('BotonRedFloja}')
+    if i<0: return None
+    m=re.search(r'frame=\[(-?\d+),(-?\d+)\]\[(\d+),(\d+)\]',d[i:i+6000])
+    if not m: return None
+    a=list(map(int,m.groups())); return (a[0]+a[2])//2,(a[1]+a[3])//2
+def tunel(): return 'tun' in sh('ip -o link | grep tun')
+
+adb('root'); time.sleep(3); adb('wait-for-device')
+r=adb('install','-g',APK,t=180); t('se instala',r.returncode==0,r.stderr[-200:])
+sh(f'appops set {P} ACTIVATE_VPN allow; appops set {P} SYSTEM_ALERT_WINDOW allow; logcat -c')
+sh('settings put global hide_error_dialogs 1')
+uid=sh(f'stat -c %u /data/data/{P}'); D=f'/data/data/{P}/shared_prefs'
+base=pedir(); t('red normal antes de empezar',base is not None and base<150,f'{base} ms')
+# Se elige el usuario "shell" como app a probar, con 400 ms de retraso.
+xml=("<map><int name='retraso' value='400'/><int name='variacion' value='0'/><int name='perdida' value='0'/><int name='bajada' value='0'/>"
+ "<int name='subida' value='0'/><int name='cortes' value='0'/><boolean name='flotante' value='true'/><set name='apps'><string>com.android.shell</string></set></map>")
+open('/tmp/ajustes.xml','w').write("<?xml version='1.0' encoding='utf-8' standalone='yes' ?>\n"+xml)
+adb('push','/tmp/ajustes.xml','/data/local/tmp/ajustes.xml')
+sh(f'mkdir -p {D}; cp /data/local/tmp/ajustes.xml {D}/; chown -R {uid}:{uid} {D}; chmod 771 {D}; chmod 660 {D}/ajustes.xml; restorecon -R /data/data/{P}')
+sh(f'am start -W -n {P}/.MainActivity'); time.sleep(3); foto('1-inicio')
+tocar('Empezar'); time.sleep(2); foto('2-activa')
+t('la VPN local arranca',tunel())
+m=pedir(); t('la app elegida recibe el retraso',m is not None and 390<m<600,f'{m} ms')
+sh('input keyevent HOME'); time.sleep(2); b=boton(); foto('3-flotante-on'); t('el botón queda sobre otras apps',b is not None,str(b))
+if b:
+    sh(f'input tap {b[0]} {b[1]}'); time.sleep(1.5); foto('4-flotante-off')
+    m=pedir(); t('un toque apaga la simulación',m is not None and m<150,f'{m} ms'); t('la VPN sigue abierta en pausa',tunel())
+    sh(f'input tap {b[0]} {b[1]}'); time.sleep(1.5)
+    m=pedir(); t('otro toque la prende',m is not None and 390<m<600,f'{m} ms')
+    sh(f'input swipe {b[0]} {b[1]} {b[0]+400} {b[1]+500} 600'); time.sleep(1.5); c=boton()
+    t('se arrastra',c is not None and abs(c[0]-b[0]-400)<60 and abs(c[1]-b[1]-500)<60,str(c)); foto('5-movido')
+    m=pedir(); t('arrastrar no cambia el estado',m is not None and 390<m<600,f'{m} ms')
+    sh(f'input swipe {c[0]} {c[1]} {c[0]} {c[1]} 900'); time.sleep(3)
+    t('mantener apretado abre la app',P in sh("dumpsys activity activities | grep -m1 -i resumedactivity"))
+else: sh(f'am start -W -n {P}/.MainActivity')
+tocar('Personalizado'); tocar('Sin conexión'); time.sleep(1); foto('6-sin-conexion')
+t('"Sin conexión" corta de verdad',pedir(5) is None)
+tocar('Detener'); time.sleep(3); foto('7-detenida')
+t('al detener se cierra la VPN',not tunel()); t('al detener se va el botón',boton() is None)
+m=pedir(); t('la red vuelve a la normalidad',m is not None and m<150,f'{m} ms')
+log=sh(f'logcat -d -b crash'); t('ningún cierre inesperado',P not in log,log[-1500:] if P in log else '')
+print('FALLAS:',mal); os._exit(mal>0)

@@ -10,6 +10,8 @@ import android.content.pm.PackageManager;
 import android.content.pm.ServiceInfo;
 import android.net.VpnService;
 import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.ParcelFileDescriptor;
 
 import java.io.IOException;
@@ -28,7 +30,7 @@ import app.redfloja.core.Profile;
  */
 public final class RedService extends VpnService {
     static final String INICIAR = "app.redfloja.INICIAR", PAUSAR = "app.redfloja.PAUSAR",
-            REANUDAR = "app.redfloja.REANUDAR", DETENER = "app.redfloja.DETENER";
+            REANUDAR = "app.redfloja.REANUDAR", BOTON = "app.redfloja.BOTON", DETENER = "app.redfloja.DETENER";
     private static final String CANAL = "simulacion";
     private static final int AVISO = 1, MAX_DESTINOS = 500;
 
@@ -37,6 +39,8 @@ public final class RedService extends VpnService {
     static volatile boolean pausado;
     static volatile String error;
     private static final LinkedHashSet<String> destinos = new LinkedHashSet<>();
+
+    private BotonFlotante boton;
 
     static List<String> destinos() {
         synchronized (destinos) { return new ArrayList<>(destinos); }
@@ -59,13 +63,28 @@ public final class RedService extends VpnService {
         if (INICIAR.equals(accion)) {
             iniciar();
         } else if (motor != null && (PAUSAR.equals(accion) || REANUDAR.equals(accion))) {
-            pausado = PAUSAR.equals(accion);
-            motor.setProfile(pausado ? Profile.NONE : Ajustes.perfil(new Ajustes(this).valores()));
-            getSystemService(NotificationManager.class).notify(AVISO, aviso());
+            pausar(PAUSAR.equals(accion));
+        } else if (BOTON.equals(accion)) {
+            if (motor == null) stopSelf();
+            else actualizarBoton();
         } else {
             detener();
         }
         return START_NOT_STICKY;
+    }
+
+    private void pausar(boolean si) {
+        Engine m = motor;
+        if (m == null) return;
+        pausado = si;
+        m.setProfile(si ? Profile.NONE : Ajustes.perfil(new Ajustes(this).valores()));
+        getSystemService(NotificationManager.class).notify(AVISO, aviso());
+        actualizarBoton();
+    }
+
+    private void actualizarBoton() {
+        if (boton == null) boton = new BotonFlotante(this, () -> pausar(!pausado));
+        boton.actualizar(motor != null, pausado);
     }
 
     private void iniciar() {
@@ -107,6 +126,7 @@ public final class RedService extends VpnService {
                 return;
             }
             arrancar(tunel, Ajustes.perfil(ajustes.valores()));
+            actualizarBoton();
         } catch (IOException | RuntimeException e) {
             fallar("No se pudo crear la VPN local: " + e.getMessage());
         }
@@ -158,17 +178,22 @@ public final class RedService extends VpnService {
         motor = null;
         pausado = false;
         if (m != null) m.stop();
+        if (boton != null) boton.quitar();
         stopForeground(STOP_FOREGROUND_REMOVE);
         stopSelf();
     }
 
     /** El usuario quitó el permiso o activó otra VPN. */
-    @Override public void onRevoke() { detener(); }
+    @Override public void onRevoke() {
+        // Android puede avisar desde otro hilo, y el botón sólo se toca desde el principal.
+        new Handler(Looper.getMainLooper()).post(this::detener);
+    }
 
     @Override public void onDestroy() {
         Engine m = motor;
         motor = null;
         if (m != null) m.stop();
+        if (boton != null) boton.quitar();
         super.onDestroy();
     }
 

@@ -4,8 +4,8 @@ App de Android para probar otras apps con mala conexión: retraso, variación, p
 límite de velocidad y cortes. Todo pasa dentro del teléfono: no hay servidores, cuentas, publicidad,
 estadísticas ni código de terceros.
 
-**Estado:** el motor de red está probado con tráfico real en Linux. La app compila, pero todavía no
-se probó en un teléfono.
+**Estado:** el motor de red está probado con tráfico real en Linux. La app se prueba en un Android
+virtual antes de publicar cada versión (`pruebas/android.py`).
 
 ## Cómo obtener el APK
 
@@ -16,14 +16,20 @@ se probó en un teléfono.
 
 Cada compilación en GitHub usa una firma nueva, así que para actualizar hay que desinstalar la anterior.
 
+## Botón flotante
+
+Activalo en la pantalla principal. Tocar prende (ON) o apaga (OFF) la simulación, arrastrar lo mueve y
+mantenerlo apretado abre Red Floja. Aparece mientras la simulación está en marcha.
+
 ## Cómo comprobar que no roba datos
 
 1. **Conexiones.** Sólo `Engine.java` y `TcpConn.java` abren conexiones, y siempre hacia `target()`, que
    devuelve la dirección que pidió la app. Para buscarlas:
    `grep -rnE "\.connect\(|\.send\(|\.open\(" app/src/main/java`
 2. **Dependencias.** `app/build.gradle` no tiene ninguna.
-3. **Permisos.** Son cuatro: internet, dos para seguir en segundo plano y notificaciones. No pide
-   contactos, archivos, ubicación ni mostrarse sobre otras apps.
+3. **Permisos.** Son cinco: internet, dos para seguir en segundo plano, notificaciones y mostrarse sobre
+   otras apps. Los dos últimos son opcionales; el de mostrarse sobre otras apps es sólo para el botón
+   flotante. No pide contactos, archivos, ubicación ni accesibilidad.
 4. **En uso.** "Ver a dónde se conectaron las apps" lista cada dirección. Queda en memoria y se borra
    al volver a empezar.
 

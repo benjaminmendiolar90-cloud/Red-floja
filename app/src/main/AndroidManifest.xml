@@ -8,6 +8,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SYSTEM_EXEMPTED" />
     <!-- Mostrar la notificación con Pausar y Detener. Es opcional. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Mostrar el botón flotante. Es opcional y hay que activarlo a mano. -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
 
     <!-- Sólo ver las apps que tienen ícono, para poder elegirlas. -->
     <queries>

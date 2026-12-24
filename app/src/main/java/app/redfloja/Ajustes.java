@@ -51,6 +51,12 @@ final class Ajustes {
 
     void guardarApps(Set<String> apps) { prefs.edit().putStringSet("apps", new HashSet<>(apps)).apply(); }
 
+    boolean flotante() { return prefs.getBoolean("flotante", false); }
+    void guardarFlotante(boolean si) { prefs.edit().putBoolean("flotante", si).apply(); }
+    int flotanteX(int inicial) { return prefs.getInt("flotante_x", inicial); }
+    int flotanteY(int inicial) { return prefs.getInt("flotante_y", inicial); }
+    void guardarFlotante(int x, int y) { prefs.edit().putInt("flotante_x", x).putInt("flotante_y", y).apply(); }
+
     static Profile perfil(int[] v) {
         return new Profile(v[RETRASO], v[VARIACION], v[PERDIDA], v[SUBIDA], v[BAJADA],
                 v[CORTES] > 0 ? CICLO_CORTES : 0, v[CORTES]);

@@ -6,11 +6,13 @@ import android.app.AlertDialog;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
+import android.net.Uri;
 import android.net.VpnService;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.provider.Settings;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.AdapterView;
@@ -20,6 +22,7 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.SeekBar;
 import android.widget.Spinner;
+import android.widget.Switch;
 import android.widget.TextView;
 
 import java.util.ArrayList;
@@ -58,6 +61,7 @@ public final class MainActivity extends Activity {
     private final TextView[] rotulos = new TextView[NOMBRES.length];
     private TextView estado, datos;
     private Button apps, empezar, pausar;
+    private Switch flotante;
 
     @Override protected void onCreate(Bundle guardado) {
         super.onCreate(guardado);
@@ -80,6 +84,13 @@ public final class MainActivity extends Activity {
         });
         pausar = boton("", v -> RedService.mandar(this,
                 RedService.pausado ? RedService.REANUDAR : RedService.PAUSAR));
+
+        flotante = new Switch(this);
+        flotante.setText("Botón flotante para prender y apagar");
+        flotante.setTextSize(16);
+        flotante.setMinHeight(dp(52));
+        flotante.setOnClickListener(v -> cambiarFlotante(flotante.isChecked()));
+        columna.addView(flotante);
 
         texto(16).setText("Tipo de conexión");
         perfiles = new Spinner(this);
@@ -109,6 +120,9 @@ public final class MainActivity extends Activity {
 
     @Override protected void onResume() {
         super.onResume();
+        // Al volver de los ajustes del teléfono puede haber cambiado el permiso.
+        flotante.setChecked(ajustes.flotante() && Settings.canDrawOverlays(this));
+        if (RedService.motor != null) RedService.mandar(this, RedService.BOTON);
         latido.run();
     }
 
@@ -250,6 +264,22 @@ public final class MainActivity extends Activity {
                 .setPositiveButton("Listo", (d, i) -> ajustes.guardarApps(elegidas))
                 .setNegativeButton("Cancelar", null)
                 .setOnDismissListener(d -> refrescar())
+                .show();
+    }
+
+    private void cambiarFlotante(boolean si) {
+        ajustes.guardarFlotante(si);
+        if (RedService.motor != null) RedService.mandar(this, RedService.BOTON);
+        if (!si || Settings.canDrawOverlays(this)) return;
+        flotante.setChecked(false);
+        new AlertDialog.Builder(this)
+                .setTitle("Falta un permiso")
+                .setMessage("Para mostrar el botón, activá \"Mostrar sobre otras apps\" para Red Floja.\n\n"
+                        + "Si aparece bloqueado: abrí Ajustes > Apps > Red Floja, tocá los tres puntos de arriba "
+                        + "y elegí \"Permitir ajustes restringidos\".")
+                .setPositiveButton("Abrir ajustes", (d, i) -> startActivity(new Intent(
+                        Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + getPackageName()))))
+                .setNegativeButton("Ahora no", (d, i) -> ajustes.guardarFlotante(false))
                 .show();
     }
 
