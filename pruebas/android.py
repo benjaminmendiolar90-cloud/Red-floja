@@ -40,6 +40,12 @@ def boton():
     m=re.search(r'frame=\[(-?\d+),(-?\d+)\]\[(\d+),(\d+)\]',d[i:i+6000])
     if not m: return None
     a=list(map(int,m.groups())); return (a[0]+a[2])//2,(a[1]+a[3])//2
+def cpu(momento):
+    """Uso de procesador de la app durante 10 s sin hacer nada, en % de un núcleo."""
+    pid=sh(f'pidof {P}')
+    if not pid: return print('CPU  ',momento,'sin proceso') or 0
+    leer=lambda: sum(map(int,sh(f'cat /proc/{pid}/stat').rsplit(')',1)[1].split()[11:13]))
+    a=leer(); time.sleep(10); v=(leer()-a)/10; print('CPU  ',momento,f'{v:.1f}%'); return v
 def tunel(): return '10.111.222.1' in sh('ip -4 -o addr')
 
 adb('root'); time.sleep(3); adb('wait-for-device')
@@ -64,7 +70,7 @@ sh(f'am start -W -n {P}/.MainActivity'); time.sleep(3); foto('1-inicio'); print(
 tocar('Empezar'); foto('2-permiso'); tocar('OK'); time.sleep(2); foto('2-activa')
 t('la VPN local arranca',tunel())
 m=pedir(); t('la app elegida recibe el retraso',lento(m),f'{m} ms, {estado()}')
-sh('input keyevent HOME'); time.sleep(2); b=boton(); foto('3-flotante-on'); t('el botón queda sobre otras apps',b is not None,str(b))
+sh('input keyevent HOME'); time.sleep(2); t('casi no gasta procesador de fondo',cpu('activa, de fondo')<3); b=boton(); foto('3-flotante-on'); t('el botón queda sobre otras apps',b is not None,str(b))
 if b:
     sh(f'input tap {b[0]} {b[1]}'); time.sleep(1.5); foto('4-flotante-off')
     m=pedir(); t('un toque apaga la simulación',rapido(m),f'{m} ms, {estado()}'); t('la VPN sigue abierta en pausa',tunel())
@@ -77,6 +83,7 @@ if b:
     sh(f'input swipe {c[0]} {c[1]} {c[0]} {c[1]} 900'); time.sleep(3)
     t('mantener apretado no cambia el estado',estado()=='activa',estado())
     t('mantener apretado abre la app',P in sh("dumpsys activity activities | grep -m1 -i resumedactivity"))
+    x=cpu('activa, pantalla abierta')
     # Dejarlo contra el borde derecho para que no tape el menú.
     sh(f'input swipe {c[0]} {c[1]} 1070 2000 600'); time.sleep(1.5); c=boton(); t('no se sale de la pantalla',c is not None and 960<c[0]<1080,str(c))
 else: sh(f'am start -W -n {P}/.MainActivity')
@@ -84,6 +91,7 @@ tocar('Personalizado'); tocar('Sin conexión'); time.sleep(1); foto('6-sin-conex
 t('"Sin conexión" corta de verdad',pedir(5) is None)
 tocar('Detener'); time.sleep(3); foto('7-detenida')
 t('al detener se cierra la VPN',not tunel()); t('al detener se va el botón',boton() is None)
-ms=[pedir() for _ in range(3)]; t('la red vuelve a la normalidad',None not in ms and rapido(sorted(ms)[1]),f'{ms} ms, {estado()}')
+cpu('detenida'); ms=[pedir() for _ in range(5)]; t('la red vuelve a la normalidad',None not in ms and rapido(sorted(ms)[2]),f'{ms} ms, {estado()}')
+print('DIAG  top',sh('top -b -n 1 -m 8 -q -o %CPU,NAME')); sh(f'am force-stop {P}; input keyevent HOME'); time.sleep(5); print('DIAG  con la app cerrada:',[pedir() for _ in range(5)])
 log=sh(f'logcat -d -b crash'); t('ningún cierre inesperado',P not in log,log[-1500:] if P in log else '')
 print('FALLAS:',mal); os._exit(mal>0)
