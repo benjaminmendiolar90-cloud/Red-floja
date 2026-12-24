@@ -77,6 +77,8 @@ if b:
     sh(f'input swipe {c[0]} {c[1]} {c[0]} {c[1]} 900'); time.sleep(3)
     t('mantener apretado no cambia el estado',estado()=='activa',estado())
     t('mantener apretado abre la app',P in sh("dumpsys activity activities | grep -m1 -i resumedactivity"))
+    # Dejarlo contra el borde derecho para que no tape el menú.
+    sh(f'input swipe {c[0]} {c[1]} 1070 2000 600'); time.sleep(1.5); c=boton(); t('no se sale de la pantalla',c is not None and 960<c[0]<1080,str(c))
 else: sh(f'am start -W -n {P}/.MainActivity')
 tocar('Personalizado'); tocar('Sin conexión'); time.sleep(1); foto('6-sin-conexion')
 t('"Sin conexión" corta de verdad',pedir(5) is None)
