@@ -16,7 +16,8 @@ threading.Thread(target=servir,daemon=True).start()
 def pedir(espera=8):
     """Milisegundos que tarda la app elegida (el usuario shell) en conectarse y recibir un saludo, o None si no llega.
     Son dos idas y vueltas: con 400 ms de retraso se esperan unos 800."""
-    r=sh(f"su shell sh -c 'a=$(date +%s%N); r=$(nc -w {espera} 10.0.2.2 8001 </dev/null); b=$(date +%s%N); echo $r $(( (b-a)/1000000 ))'",t=espera+20)
+    # Se toma la hora al recibir el dato: nc a veces demora 500 ms más en terminar.
+    r=sh(f"su shell sh -c 'a=$(date +%s%N); nc -w {espera} 10.0.2.2 8001 </dev/null | {{ read r; echo $r $(( ($(date +%s%N)-a)/1000000 )); }}'",t=espera+20)
     m=re.fullmatch(r'hola (\d+)',r); return int(m[1]) if m else None
 def lento(m): return m is not None and 750<m<1300
 def rapido(m): return m is not None and m<300
@@ -83,7 +84,7 @@ if b:
     sh(f'input swipe {c[0]} {c[1]} {c[0]} {c[1]} 900'); time.sleep(3)
     t('mantener apretado no cambia el estado',estado()=='activa',estado())
     t('mantener apretado abre la app',P in sh("dumpsys activity activities | grep -m1 -i resumedactivity"))
-    x=cpu('activa, pantalla abierta')
+    t('casi no gasta procesador con la pantalla abierta',cpu('activa, pantalla abierta')<5)
     # Dejarlo contra el borde derecho para que no tape el menú.
     sh(f'input swipe {c[0]} {c[1]} 1070 2000 600'); time.sleep(1.5); c=boton(); t('no se sale de la pantalla',c is not None and 960<c[0]<1080,str(c))
 else: sh(f'am start -W -n {P}/.MainActivity')
@@ -91,7 +92,6 @@ tocar('Personalizado'); tocar('Sin conexión'); time.sleep(1); foto('6-sin-conex
 t('"Sin conexión" corta de verdad',pedir(5) is None)
 tocar('Detener'); time.sleep(3); foto('7-detenida')
 t('al detener se cierra la VPN',not tunel()); t('al detener se va el botón',boton() is None)
-cpu('detenida'); ms=[pedir() for _ in range(5)]; t('la red vuelve a la normalidad',None not in ms and rapido(sorted(ms)[2]),f'{ms} ms, {estado()}')
-print('DIAG  top',sh('top -b -n 1 -m 8 -q -o %CPU,NAME')); sh(f'am force-stop {P}; input keyevent HOME'); time.sleep(5); print('DIAG  con la app cerrada:',[pedir() for _ in range(5)])
+t('detenida no gasta procesador',cpu('detenida')<1); ms=[pedir() for _ in range(5)]; t('la red vuelve a la normalidad',None not in ms and rapido(sorted(ms)[2]),f'{ms} ms, {estado()}')
 log=sh(f'logcat -d -b crash'); t('ningún cierre inesperado',P not in log,log[-1500:] if P in log else '')
 print('FALLAS:',mal); os._exit(mal>0)
