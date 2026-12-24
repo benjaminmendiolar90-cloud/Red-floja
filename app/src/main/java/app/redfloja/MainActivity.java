@@ -213,18 +213,23 @@ public final class MainActivity extends Activity {
         Engine m = RedService.motor;
         boolean activo = m != null;
         String error = RedService.error;
-        estado.setText(!activo ? (error != null ? error : "Detenido")
+        poner(estado, !activo ? (error != null ? error : "Detenido")
                 : RedService.pausado ? "En pausa: red normal" : "Simulando mala conexión");
         int n = ajustes.apps().size();
-        apps.setText(n == 0 ? "Elegir apps a probar" : n == 1 ? "1 app elegida" : n + " apps elegidas");
+        poner(apps, n == 0 ? "Elegir apps a probar" : n == 1 ? "1 app elegida" : n + " apps elegidas");
         apps.setEnabled(!activo);
-        empezar.setText(activo ? "Detener" : "Empezar");
+        poner(empezar, activo ? "Detener" : "Empezar");
         empezar.setEnabled(activo || n > 0);
-        pausar.setText(RedService.pausado ? "Reanudar" : "Pausar");
+        poner(pausar, RedService.pausado ? "Reanudar" : "Pausar");
         pausar.setVisibility(activo ? View.VISIBLE : View.GONE);
-        datos.setText(!activo ? "" : String.format(Locale.getDefault(),
+        poner(datos, !activo ? "" : String.format(Locale.getDefault(),
                 "Conexiones abiertas: %d\nPaquetes descartados: %d\nBajada: %.1f MB   Subida: %.1f MB",
                 m.activeConnections(), m.dropped(), m.bytesDown() / 1e6, m.bytesUp() / 1e6));
+    }
+
+    /** Sólo toca la pantalla si algo cambió. */
+    private static void poner(TextView t, String nuevo) {
+        if (!nuevo.contentEquals(t.getText())) t.setText(nuevo);
     }
 
     // ---- Acciones ----

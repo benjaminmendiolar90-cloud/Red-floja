@@ -15,17 +15,19 @@ class H(http.server.BaseHTTPRequestHandler):
 threading.Thread(target=http.server.ThreadingHTTPServer(('127.0.0.1',8000),H).serve_forever,daemon=True).start()
 def pedir(espera=8):
     """Tiempo de conexión en ms de un pedido hecho por la app elegida (el usuario shell), o None si no llega."""
-    r=sh(f"su shell curl -s -m {espera} -w ' %{{time_connect}}' http://10.0.2.2:8000/",t=espera+20)
+    global ultimo
+    r=ultimo=sh(f"su shell curl -s -m {espera} -w ' %{{time_connect}}' http://10.0.2.2:8000/",t=espera+20)
     m=re.fullmatch(r'hola ([\d.]+)',r); return float(m[1])*1000 if m else None
+def pantalla(): return sh('rm -f /sdcard/u.xml; uiautomator dump /sdcard/u.xml >/dev/null; cat /sdcard/u.xml')
 def nodo(txt):
-    for _ in range(8):
-        x=sh('uiautomator dump /sdcard/u.xml >/dev/null; cat /sdcard/u.xml')
+    for _ in range(6):
+        x=pantalla()
         m=re.search(r'text="'+re.escape(txt)+r'"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"',x)
         if m: a=list(map(int,m.groups())); return (a[0]+a[2])//2,(a[1]+a[3])//2
         time.sleep(1.5)
 def tocar(txt):
     p=nodo(txt)
-    if not p: foto('no-aparece'); raise SystemExit(f'No aparece "{txt}"')
+    if not p: foto('no-aparece'); print('VEO  ',re.findall(r' text="([^"]+)"[^>]*bounds="([^"]+)"',pantalla())); raise SystemExit(f'No aparece "{txt}"')
     sh(f'input tap {p[0]} {p[1]}'); time.sleep(2)
 def boton():
     d=sh('dumpsys window windows'); i=d.find('BotonRedFloja}')
@@ -40,14 +42,18 @@ r=adb('install','-g',APK,t=180); t('se instala',r.returncode==0,r.stderr[-200:])
 sh(f'appops set {P} ACTIVATE_VPN allow; appops set {P} SYSTEM_ALERT_WINDOW allow; logcat -c')
 sh('settings put global hide_error_dialogs 1')
 uid=sh(f'stat -c %u /data/data/{P}'); D=f'/data/data/{P}/shared_prefs'
-base=pedir(); t('red normal antes de empezar',base is not None and base<150,f'{base} ms')
+sh('svc wifi enable; svc data enable'); time.sleep(5)
+base=pedir()
+if base is None:
+    for c in ('which curl nc wget','id shell','su shell id','ip -4 -o addr','ip route show table all | grep default',"su shell curl -v -m 5 http://10.0.2.2:8000/ 2>&1 | tail -8","curl -v -m 5 http://10.0.2.2:8000/ 2>&1 | tail -8",'echo | nc -w 3 10.0.2.2 8000; echo $?'): print('DIAG ',c,'=>',sh(c))
+t('red normal antes de empezar',base is not None and base<150,f'{base} ms')
 # Se elige el usuario "shell" como app a probar, con 400 ms de retraso.
 xml=("<map><int name='retraso' value='400'/><int name='variacion' value='0'/><int name='perdida' value='0'/><int name='bajada' value='0'/>"
  "<int name='subida' value='0'/><int name='cortes' value='0'/><boolean name='flotante' value='true'/><set name='apps'><string>com.android.shell</string></set></map>")
 open('/tmp/ajustes.xml','w').write("<?xml version='1.0' encoding='utf-8' standalone='yes' ?>\n"+xml)
 adb('push','/tmp/ajustes.xml','/data/local/tmp/ajustes.xml')
 sh(f'mkdir -p {D}; cp /data/local/tmp/ajustes.xml {D}/; chown -R {uid}:{uid} {D}; chmod 771 {D}; chmod 660 {D}/ajustes.xml; restorecon -R /data/data/{P}')
-sh(f'am start -W -n {P}/.MainActivity'); time.sleep(3); foto('1-inicio')
+sh(f'am start -W -n {P}/.MainActivity'); time.sleep(3); foto('1-inicio'); print('VEO  ',re.findall(r' text="([^"]+)"[^>]*bounds="([^"]+)"',pantalla()))
 tocar('Empezar'); time.sleep(2); foto('2-activa')
 t('la VPN local arranca',tunel())
 m=pedir(); t('la app elegida recibe el retraso',m is not None and 390<m<600,f'{m} ms')
