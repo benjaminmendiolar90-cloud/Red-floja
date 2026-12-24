@@ -16,8 +16,9 @@ threading.Thread(target=servir,daemon=True).start()
 def pedir(espera=8):
     """Milisegundos que tarda la app elegida (el usuario shell) en conectarse y recibir un saludo, o None si no llega.
     Son dos idas y vueltas: con 400 ms de retraso se esperan unos 800."""
-    # Se toma la hora al recibir el dato: nc a veces demora 500 ms más en terminar.
-    r=sh(f"su shell sh -c 'a=$(date +%s%N); nc -w {espera} 10.0.2.2 8001 </dev/null | {{ read r; echo $r $(( ($(date +%s%N)-a)/1000000 )); }}'",t=espera+20)
+    # Se toma la hora al recibir el dato. La entrada queda abierta (sleep) porque, si se cierra enseguida,
+    # nc espera 500 ms fijos antes de entregar la respuesta.
+    r=sh(f"su shell sh -c 'a=$(date +%s%N); sleep 2 | nc -w {espera} 10.0.2.2 8001 | {{ read r; echo $r $(( ($(date +%s%N)-a)/1000000 )); }}'",t=espera+20)
     m=re.fullmatch(r'hola (\d+)',r); return int(m[1]) if m else None
 def lento(m): return m is not None and 750<m<1300
 def rapido(m): return m is not None and m<300
