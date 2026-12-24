@@ -1,5 +1,5 @@
 """Prueba la app instalada en un Android virtual con root. Uso: python3 android.py red-floja.apk CARPETA_CAPTURAS"""
-import http.server, os, re, subprocess, sys, threading, time
+import os, re, socket, subprocess, sys, threading, time
 APK, OUT = sys.argv[1:3]; os.makedirs(OUT, exist_ok=True)
 P='app.redfloja'; mal=0
 def adb(*a,t=60): return subprocess.run(['adb',*a],capture_output=True,text=True,timeout=t)
@@ -8,16 +8,21 @@ def t(n,ok,d=''):
     global mal; mal+=not ok; print('OK   ' if ok else 'FALLA',n,d,flush=True)
 def foto(n):
     with open(f'{OUT}/{n}.png','wb') as f: f.write(subprocess.run(['adb','exec-out','screencap','-p'],capture_output=True,timeout=60).stdout)
-class H(http.server.BaseHTTPRequestHandler):
-    def do_GET(self):
-        self.send_response(200); self.send_header('Content-Length','4'); self.end_headers(); self.wfile.write(b'hola')
-    def log_message(self,*a): pass
-threading.Thread(target=http.server.ThreadingHTTPServer(('127.0.0.1',8000),H).serve_forever,daemon=True).start()
+def servir():
+    l=socket.create_server(('127.0.0.1',8001),backlog=50)
+    while True:
+        c,_=l.accept(); c.sendall(b'hola\n'); c.close()
+threading.Thread(target=servir,daemon=True).start()
 def pedir(espera=8):
-    """Tiempo de conexión en ms de un pedido hecho por la app elegida (el usuario shell), o None si no llega."""
-    global ultimo
-    r=ultimo=sh(f"su shell curl -s -m {espera} -w ' %{{time_connect}}' http://10.0.2.2:8000/",t=espera+20)
-    m=re.fullmatch(r'hola ([\d.]+)',r); return float(m[1])*1000 if m else None
+    """Milisegundos que tarda la app elegida (el usuario shell) en conectarse y recibir un saludo, o None si no llega.
+    Son dos idas y vueltas: con 400 ms de retraso se esperan unos 800."""
+    r=sh(f"su shell sh -c 'a=$(date +%s%N); r=$(nc -w {espera} 10.0.2.2 8001 </dev/null); b=$(date +%s%N); echo $r $(( (b-a)/1000000 ))'",t=espera+20)
+    m=re.fullmatch(r'hola (\d+)',r); return int(m[1]) if m else None
+def lento(m): return m is not None and 750<m<1300
+def rapido(m): return m is not None and m<300
+def estado():
+    x=sh("dumpsys notification --noredact | grep android.title=")
+    return 'pausa' if 'en pausa' in x else 'activa' if 'Simulando' in x else 'nada'
 def pantalla(): return sh('rm -f /sdcard/u.xml; uiautomator dump /sdcard/u.xml >/dev/null; cat /sdcard/u.xml')
 def nodo(txt):
     for _ in range(6):
@@ -42,11 +47,13 @@ r=adb('install','-g',APK,t=180); t('se instala',r.returncode==0,r.stderr[-200:])
 sh(f'appops set {P} ACTIVATE_VPN allow; appops set {P} SYSTEM_ALERT_WINDOW allow; logcat -c')
 sh('settings put global hide_error_dialogs 1')
 uid=sh(f'stat -c %u /data/data/{P}'); D=f'/data/data/{P}/shared_prefs'
-sh('svc wifi enable; svc data enable'); time.sleep(5)
-base=pedir()
-if base is None:
-    for c in ('which curl nc wget','id shell','su shell id','ip -4 -o addr','ip route show table all | grep default',"su shell curl -v -m 5 http://10.0.2.2:8000/ 2>&1 | tail -8","curl -v -m 5 http://10.0.2.2:8000/ 2>&1 | tail -8",'echo | nc -w 3 10.0.2.2 8000; echo $?'): print('DIAG ',c,'=>',sh(c))
-t('red normal antes de empezar',base is not None and base<150,f'{base} ms')
+for _ in range(30):
+    base=pedir(4)
+    if base is not None: break
+    time.sleep(3)
+else:
+    for c in ('ip -o addr','ip route get 10.0.2.2','dumpsys connectivity | grep -m5 NetworkAgentInfo','dumpsys wifi | grep -m3 -i "wi-fi is"'): print('DIAG ',c,'=>',sh(c)[:900])
+t('red normal antes de empezar',rapido(base),f'{base} ms')
 # Se elige el usuario "shell" como app a probar, con 400 ms de retraso.
 xml=("<map><int name='retraso' value='400'/><int name='variacion' value='0'/><int name='perdida' value='0'/><int name='bajada' value='0'/>"
  "<int name='subida' value='0'/><int name='cortes' value='0'/><boolean name='flotante' value='true'/><set name='apps'><string>com.android.shell</string></set></map>")
@@ -56,23 +63,24 @@ sh(f'mkdir -p {D}; cp /data/local/tmp/ajustes.xml {D}/; chown -R {uid}:{uid} {D}
 sh(f'am start -W -n {P}/.MainActivity'); time.sleep(3); foto('1-inicio'); print('VEO  ',re.findall(r' text="([^"]+)"[^>]*bounds="([^"]+)"',pantalla()))
 tocar('Empezar'); time.sleep(2); foto('2-activa')
 t('la VPN local arranca',tunel())
-m=pedir(); t('la app elegida recibe el retraso',m is not None and 390<m<600,f'{m} ms')
+m=pedir(); t('la app elegida recibe el retraso',lento(m),f'{m} ms, {estado()}')
 sh('input keyevent HOME'); time.sleep(2); b=boton(); foto('3-flotante-on'); t('el botón queda sobre otras apps',b is not None,str(b))
 if b:
     sh(f'input tap {b[0]} {b[1]}'); time.sleep(1.5); foto('4-flotante-off')
-    m=pedir(); t('un toque apaga la simulación',m is not None and m<150,f'{m} ms'); t('la VPN sigue abierta en pausa',tunel())
+    m=pedir(); t('un toque apaga la simulación',rapido(m),f'{m} ms, {estado()}'); t('la VPN sigue abierta en pausa',tunel())
     sh(f'input tap {b[0]} {b[1]}'); time.sleep(1.5)
-    m=pedir(); t('otro toque la prende',m is not None and 390<m<600,f'{m} ms')
+    m=pedir(); t('otro toque la prende',lento(m),f'{m} ms, {estado()}')
     sh(f'input swipe {b[0]} {b[1]} {b[0]+400} {b[1]+500} 600'); time.sleep(1.5); c=boton()
     t('se arrastra',c is not None and abs(c[0]-b[0]-400)<60 and abs(c[1]-b[1]-500)<60,str(c)); foto('5-movido')
-    m=pedir(); t('arrastrar no cambia el estado',m is not None and 390<m<600,f'{m} ms')
+    m=pedir(); t('arrastrar no cambia el estado',lento(m),f'{m} ms, {estado()}')
     sh(f'input swipe {c[0]} {c[1]} {c[0]} {c[1]} 900'); time.sleep(3)
+    t('mantener apretado no cambia el estado',estado()=='activa',estado())
     t('mantener apretado abre la app',P in sh("dumpsys activity activities | grep -m1 -i resumedactivity"))
 else: sh(f'am start -W -n {P}/.MainActivity')
 tocar('Personalizado'); tocar('Sin conexión'); time.sleep(1); foto('6-sin-conexion')
 t('"Sin conexión" corta de verdad',pedir(5) is None)
 tocar('Detener'); time.sleep(3); foto('7-detenida')
 t('al detener se cierra la VPN',not tunel()); t('al detener se va el botón',boton() is None)
-m=pedir(); t('la red vuelve a la normalidad',m is not None and m<150,f'{m} ms')
+m=pedir(); t('la red vuelve a la normalidad',rapido(m),f'{m} ms, {estado()}')
 log=sh(f'logcat -d -b crash'); t('ningún cierre inesperado',P not in log,log[-1500:] if P in log else '')
 print('FALLAS:',mal); os._exit(mal>0)
