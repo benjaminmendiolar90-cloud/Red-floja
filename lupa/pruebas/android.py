@@ -80,6 +80,48 @@ with open("/tmp/montar", "w") as f: f.write(f"mount --bind {T}/bin /system/xbin\
 adb("push", "/tmp/montar", f"{T}/montar")
 r = adb("shell", f"nsenter -t $(pidof {P}) -m sh {T}/montar"); bien("pone el su de prueba", r.returncode == 0, r.stderr)
 tocar("Abrir panel flotante"); sh("input keyevent HOME"); time.sleep(2); foto("2-lupa")
+
+
+def ventana():
+    """Lo que dice Android de la ventana de la lupa; vacío si no existe."""
+    d = sh("dumpsys window windows"); i = d.find("LupaBoton}")
+    return d[i:].split("Window #")[0] if i >= 0 else ""
+
+
+def lupa():
+    """¿Está la lupa en pantalla?"""
+    v = ventana(); return "isOnScreen=true" in v and "isVisible=true" in v
+
+
+def esperar_lupa(s):
+    for _ in range(s):
+        if lupa(): return True
+        time.sleep(1)
+    return False
+
+
+def detalle():
+    return f"proceso {sh(f'pidof {P}') or 'ninguno'}; " + "; ".join(
+        l.strip() for l in ventana().splitlines() if re.search(r"isOnScreen|isVisible|Hidden|mHasSurface|frame=|mViewVisibility", l))
+
+
+# Como al abrir un juego: otra app encima, pantalla girada y Android cerrando la nuestra para liberar memoria.
+sh("settings put system accelerometer_rotation 0")
+bien("la lupa aparece", esperar_lupa(5), detalle())
+sh("monkey -p com.google.android.documentsui -c android.intent.category.LAUNCHER 1"); time.sleep(4); foto("2-otra-app")
+bien("sigue con otra app encima", esperar_lupa(5), detalle())
+sh("settings put system user_rotation 1"); time.sleep(3); foto("2-girada")
+bien("sigue con la pantalla girada", esperar_lupa(5), detalle())
+sh("am start -W -a android.settings.SETTINGS"); time.sleep(3); foto("2-ajustes")
+print("     sobre Ajustes (puede ocultarla):", lupa(), detalle(), flush=True)
+sh("monkey -p com.google.android.documentsui -c android.intent.category.LAUNCHER 1"); time.sleep(3)
+bien("después de Ajustes, vuelve a verse", esperar_lupa(5), detalle())
+viejo = sh(f"pidof {P}"); sh(f"kill -9 {viejo}"); time.sleep(1)
+bien("si el sistema la cierra, vuelve sola", esperar_lupa(40) and sh(f"pidof {P}") not in ("", viejo))
+sh(f"settings put system user_rotation 0; am start -W -n {P}/.MainActivity"); time.sleep(2); foto("2-cierre")
+bien("muestra el motivo del cierre", "Último cierre" in pantalla())
+r = adb("shell", f"nsenter -t $(pidof {P}) -m sh {T}/montar"); bien("repone el su de prueba", r.returncode == 0, r.stderr)
+sh("input keyevent HOME"); time.sleep(2)
 d = sh("dumpsys window windows"); d = d[d.index("LupaBoton}"):]
 a = list(map(int, re.search(r"frame=\[(\d+),(\d+)\]\[(\d+),(\d+)\]", d).groups()))
 sh(f"input tap {(a[0] + a[2]) // 2} {(a[1] + a[3]) // 2}"); time.sleep(4); foto("3-apps")
