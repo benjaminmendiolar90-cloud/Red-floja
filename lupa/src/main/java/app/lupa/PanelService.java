@@ -30,10 +30,11 @@ public final class PanelService extends Service {
         }
         if (i != null && CERRAR.equals(i.getAction()) || !Settings.canDrawOverlays(this)) {
             stopSelf();
-        } else if (panel == null) {
-            panel = new Panel(this, this::stopSelf);
+            return START_NOT_STICKY;
         }
-        return START_NOT_STICKY;
+        if (panel == null) panel = new Panel(this, this::stopSelf);
+        // Al abrir un juego pesado, Android puede cerrar esta app para liberar memoria: que la vuelva a abrir.
+        return START_STICKY;
     }
 
     @Override public void onConfigurationChanged(Configuration c) {

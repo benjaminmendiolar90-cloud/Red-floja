@@ -80,6 +80,30 @@ with open("/tmp/montar", "w") as f: f.write(f"mount --bind {T}/bin /system/xbin\
 adb("push", "/tmp/montar", f"{T}/montar")
 r = adb("shell", f"nsenter -t $(pidof {P}) -m sh {T}/montar"); bien("pone el su de prueba", r.returncode == 0, r.stderr)
 tocar("Abrir panel flotante"); sh("input keyevent HOME"); time.sleep(2); foto("2-lupa")
+
+
+def lupa():
+    """¿Está la lupa en pantalla?"""
+    d = sh("dumpsys window windows"); i = d.find("LupaBoton}")
+    return i >= 0 and "isOnScreen=true" in d[i:].split("Window #")[0]
+
+
+def esperar_lupa(s):
+    for _ in range(s):
+        if lupa(): return True
+        time.sleep(1)
+    return False
+
+
+# Como al abrir un juego: otra app encima, pantalla girada y Android cerrando la nuestra para liberar memoria.
+sh("am start -W -a android.settings.SETTINGS; settings put system accelerometer_rotation 0; settings put system user_rotation 1")
+time.sleep(3); foto("2-girada"); bien("la lupa sigue con otra app y la pantalla girada", lupa())
+viejo = sh(f"pidof {P}"); sh(f"kill -9 {viejo}"); time.sleep(1)
+bien("si el sistema la cierra, vuelve sola", esperar_lupa(40) and sh(f"pidof {P}") not in ("", viejo))
+sh(f"settings put system user_rotation 0; am start -W -n {P}/.MainActivity"); time.sleep(2); foto("2-cierre")
+bien("muestra el motivo del cierre", "Último cierre" in pantalla())
+r = adb("shell", f"nsenter -t $(pidof {P}) -m sh {T}/montar"); bien("repone el su de prueba", r.returncode == 0, r.stderr)
+sh("input keyevent HOME"); time.sleep(2)
 d = sh("dumpsys window windows"); d = d[d.index("LupaBoton}"):]
 a = list(map(int, re.search(r"frame=\[(\d+),(\d+)\]\[(\d+),(\d+)\]", d).groups()))
 sh(f"input tap {(a[0] + a[2]) // 2} {(a[1] + a[3]) // 2}"); time.sleep(4); foto("3-apps")
