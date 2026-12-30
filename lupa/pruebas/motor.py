@@ -50,6 +50,17 @@ def main():
         compilar(t)
         os.mkdir(f"{t}/tmp")
         juego = Charla(f"{t}/victima")
+
+        def quieto(t):
+            """Pide y espera a que el juego vuelva a dormirse: mientras tanto cambian sus datos de entrada y salida."""
+            r = Charla.preguntar(juego, t)
+            while not leyendo(): time.sleep(.002)
+            return r
+
+        def leyendo():
+            # La primera columna es la llamada en curso: 0 en x86_64 y 63 en ARM son read().
+            with open(f"/proc/{juego.p.pid}/syscall") as f: return f.read().split()[0] in ("0", "63")
+        juego.preguntar = quieto
         vida, mana, oro, grupo = (int(x, 16) for x in juego.linea().split())
         m = Motor("java", "-Xmx256m", "-cp", f"{t}/clases", "app.lupa.core.Servidor", f"{t}/tmp", "--todos")
         m.respuesta()
@@ -73,6 +84,8 @@ def main():
         m.pedir("BUSCAR", "FLOAT", ZONAS, "12.3"); assert mana in m.dirs()
         juego.preguntar("mana 14.8")
         m.pedir("REFINAR", "SUBIO_POR", "2,5"); assert m.dirs() == [mana]
+        assert m.cuantos("BUSCAR", "FLOAT", ZONAS, "3e9") == 1
+        assert m.cuantos("REFINAR", "SUBIO_POR", "2,5") == 0, "un valor que no cambió no puede haber subido"
         print("rango, distinto, qword y float: bien")
 
         # Grupo a caballo de dos tramos; el valor suelto no entra.

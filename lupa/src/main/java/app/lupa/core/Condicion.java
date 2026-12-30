@@ -113,7 +113,7 @@ final class Condicion {
                     // Una resta de decimales casi nunca da exacta: se acepta el redondeo del tipo.
                     double b = tipo.real(antes), d = op == Op.SUBIO_POR ? a - b : b - a;
                     double error = (Math.abs(a) + Math.abs(b)) * (tipo == Tipo.FLOAT ? 1.2e-7 : 2.3e-16);
-                    return Math.abs(d - dDesde) <= error;
+                    return ahora != antes && Math.abs(d - dDesde) <= error;
             }
         }
         switch (op) {
