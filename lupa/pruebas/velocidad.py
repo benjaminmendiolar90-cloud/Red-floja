@@ -3,7 +3,7 @@
   En Linux (x86_64 o ARM de 64 bits, como root):  python3 lupa/pruebas/velocidad.py
   Con la libc de Android en un Linux ARM:        python3 lupa/pruebas/velocidad.py --raiz CARPETA   (con CARPETA/reloj)
   En un Android con adb root:                     python3 lupa/pruebas/velocidad.py lupa.apk reloj"""
-import os, platform, subprocess, sys, tempfile, time
+import os, platform, random, signal, subprocess, sys, tempfile, threading, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import motor
 from motor import Charla, Motor, RAIZ
@@ -29,17 +29,36 @@ def probar(juego, abrir, pid, android):
     m = abrir(); m.pedir("ABRIR", pid); medir(1)
     avisos = m.pedir("VELOCIDAD", 3, "JUEGO")[0]; print("   sin desviar:", avisos or "ninguna")
     assert "pthread_cond" not in avisos and (platform.machine() != "aarch64" or not avisos)
-    time.sleep(.05); medir(3); esperas(3, avisos)
-    m.pedir("VELOCIDAD", "0,5", "JUEGO"); time.sleep(.05); medir(.5); esperas(.5, avisos)
-    m.pedir("VELOCIDAD", 10, "TODO"); time.sleep(.05); medir(10, "todo"); esperas(10, avisos)
+    time.sleep(.15); medir(3); esperas(3, avisos)
+    m.pedir("VELOCIDAD", "0,5", "JUEGO"); time.sleep(.15); medir(.5); esperas(.5, avisos)
+    m.pedir("VELOCIDAD", 10, "TODO"); time.sleep(.15); medir(10, "todo"); esperas(10, avisos)
     for i in range(40): m.pedir("VELOCIDAD", 1 + i % 5, "TODO" if i % 2 else "JUEGO")
-    m.pedir("VELOCIDAD", 2, "JUEGO"); time.sleep(.05); medir(2)
+    m.pedir("VELOCIDAD", 2, "JUEGO"); time.sleep(.15); medir(2)
     for malo in ("0", "21", "-1", "NaN", "hola"): m.falla("VELOCIDAD", malo, "JUEGO")
     medir(2)
     # Al cerrar la app el juego vuelve a su velocidad; al reabrirla se reutiliza lo instalado.
-    m.p.stdin.close(); m.p.wait(15); time.sleep(.1); medir(1); esperas(1, avisos)
+    m.p.stdin.close(); m.p.wait(15); time.sleep(.15); medir(1); esperas(1, avisos)
     m = abrir(); m.pedir("ABRIR", pid); m.pedir("PAUSA"); m.pedir("VELOCIDAD", 4, "JUEGO"); m.pedir("SEGUIR")
-    time.sleep(.05); medir(4); m.p.stdin.close(); m.p.wait(15)
+    time.sleep(.15); medir(4); m.p.stdin.close(); m.p.wait(15)
+
+
+def sobrecarga(juego, abrir, pid):
+    """Cambios seguidos mientras el motor y el juego se detienen al azar, como en un teléfono muy cargado."""
+    m = abrir(); m.pedir("ABRIR", pid); m.pedir("VELOCIDAD", 2, "JUEGO")
+    fin = time.time() + 12
+
+    def molestar(p):
+        while time.time() < fin:
+            time.sleep(random.uniform(0, .03)); os.kill(p, signal.SIGSTOP)
+            time.sleep(random.uniform(.005, .05)); os.kill(p, signal.SIGCONT)
+    hilos = [threading.Thread(target=molestar, args=(p,)) for p in (m.p.pid, pid)]
+    for h in hilos: h.start()
+    n = 0
+    while time.time() < fin: m.pedir("VELOCIDAD", random.choice((.1, 1, 5, 20)), "JUEGO"); n += 1
+    for h in hilos: h.join()
+    v = juego.preguntar("medir").split(); print("   sobrecarga:", n, "cambios,", v[4], "retrocesos", flush=True)
+    assert n > 20 and v[4] == "0", "la hora retrocedió"
+    m.p.stdin.close(); m.p.wait(15)
 
 
 def linux(raiz=None):
@@ -51,6 +70,7 @@ def linux(raiz=None):
         def abrir():
             m = Motor("java", "-cp", clases, "app.lupa.core.Servidor", t, "--todos"); m.respuesta(); return m
         probar(juego, abrir, juego.p.pid, bool(raiz))
+        sobrecarga(juego, abrir, juego.p.pid)
         juego.p.kill()
 
 

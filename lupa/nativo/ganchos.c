@@ -12,11 +12,12 @@ struct ts { L s, n; };
 #define TRAMOS 12
 struct turno { L t0, e0, k, n; U r[TRAMOS * 2]; };
 /* Hay dos turnos: se escribe el que no se usa y después se cambia "cual". El nuevo rige desde t0, así que
-   la hora nunca salta ni retrocede. */
-struct estado { char magia[8]; int cual, version; struct turno t[2]; };
+   la hora nunca salta ni retrocede. "obra" cambia antes de pisar un turno: si un hilo quedó detenido mientras
+   lo leía, se da cuenta y empieza de nuevo. */
+struct estado { char magia[8]; int cual, version; L obra; struct turno t[2]; };
 
 __attribute__((section(".estado"), used, visibility("hidden")))
-const volatile struct estado estado = { "LUPAVEL", 0, 1, {{0}} };
+const volatile struct estado estado = { "LUPAVEL", 0, 2, 0, {{0}} };
 
 #if defined(__aarch64__)
 #define NR_GETTIME 113
@@ -60,10 +61,22 @@ static inline L extra(const volatile struct turno *t, L ahora) {
     return t->e0 + (d >> 16) * k + (((d & 0xffff) * k) >> 16);
 }
 
-/* ¿La llamada viene del juego? */
-static inline int dentro(const volatile struct turno *t, U desde) {
-    for (L i = 0; i < t->n; i++) if (desde - t->r[2 * i] < t->r[2 * i + 1]) return 1;
-    return 0;
+struct lectura { L ahora, extra, k; int dentro; };
+
+/* La hora de este momento y cuánto hay que sumarle; dentro = la llamada viene del juego. */
+static __attribute__((noinline)) void mirar(struct lectura *r, U desde) {
+    L obra;
+    do {
+        obra = __atomic_load_n(&estado.obra, __ATOMIC_ACQUIRE);
+        L m = mono();
+        const volatile struct turno *t = vigente(m);
+        r->ahora = m;
+        r->k = t->k;
+        r->extra = extra(t, m);
+        r->dentro = 0;
+        for (L i = 0, n = t->n; i < n && i < TRAMOS; i++) if (desde - t->r[2 * i] < t->r[2 * i + 1]) r->dentro = 1;
+        __atomic_thread_fence(__ATOMIC_ACQUIRE);
+    } while (obra != __atomic_load_n(&estado.obra, __ATOMIC_RELAXED));
 }
 
 static inline void normalizar(struct ts *t, L ns) {
@@ -81,9 +94,9 @@ GANCHO int hora(int reloj, struct ts *t) {
     if (r) return -1;
     /* Real, monotónico, crudo, los dos aproximados y el de encendido; los de procesador quedan igual. */
     if ((unsigned)reloj > 7 || !(0xf3 >> reloj & 1)) return 0;
-    L m = reloj == 1 ? t->s * 1000000000 + t->n : mono();
-    const volatile struct turno *v = vigente(m);
-    if (dentro(v, DESDE)) normalizar(t, t->s * 1000000000 + t->n + extra(v, m));
+    struct lectura v;
+    mirar(&v, DESDE);
+    if (v.dentro) normalizar(t, (reloj == 1 ? v.ahora : t->s * 1000000000 + t->n) + v.extra);
     return 0;
 }
 ENTRADA(hora)
@@ -92,10 +105,10 @@ GANCHO int hora_us(struct ts *t, void *zona) {
     L r = sys2(NR_TOD, (L)t, (L)zona);
     if (r) return -1;
     if (!t) return 0;
-    L m = mono();
-    const volatile struct turno *v = vigente(m);
-    if (dentro(v, DESDE)) {
-        normalizar(t, (t->s * 1000000 + t->n) * 1000 + extra(v, m));
+    struct lectura v;
+    mirar(&v, DESDE);
+    if (v.dentro) {
+        normalizar(t, (t->s * 1000000 + t->n) * 1000 + v.extra);
         t->n /= 1000;
     }
     return 0;
@@ -105,18 +118,19 @@ ENTRADA(hora_us)
 /* Pasa un plazo en hora del juego a hora real. El reloj se deduce: la hora real va por 1.700 millones de
    segundos y la monotónica cuenta desde que se encendió el teléfono. */
 static __attribute__((noinline)) void plazo(struct ts *real, const struct ts *juego, U desde) {
-    L m = mono(), c = m, fin = juego->s * 1000000000 + juego->n;
+    struct lectura v;
+    mirar(&v, desde);
+    L c = v.ahora, fin = juego->s * 1000000000 + juego->n;
     *real = *juego;
-    const volatile struct turno *v = vigente(m);
-    if (juego->s < 0 || juego->s > 9000000000 || !dentro(v, desde)) return;
+    if (juego->s < 0 || juego->s > 9000000000 || !v.dentro) return;
     if (juego->s > 1000000000) {
         struct ts t;
         sys2(NR_GETTIME, 0, (L)&t);
         c = t.s * 1000000000 + t.n;
     }
-    L falta = fin - c - extra(v, m);
+    L falta = fin - c - v.extra;
     if (falta > 0) {
-        L vel = v->k + 65536;
+        L vel = v.k + 65536;
         falta = falta / vel * 65536 + falta % vel * 65536 / vel;
     }
     L r = c + falta;
