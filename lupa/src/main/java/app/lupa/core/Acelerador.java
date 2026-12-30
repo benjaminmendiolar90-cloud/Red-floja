@@ -25,9 +25,9 @@ final class Acelerador {
     private static final String[] FUNCIONES = {"clock_gettime", "gettimeofday", "pthread_cond_timedwait",
             "pthread_cond_timedwait_monotonic_np", "pthread_cond_clockwait", "sem_timedwait",
             "sem_timedwait_monotonic_np", "sem_clockwait", "clock_nanosleep"};
-    private static final int CUAL = 8, VERSION = 12, TURNOS = 16, TRAMOS = 12, TURNO = 32 + TRAMOS * 16;
+    private static final int CUAL = 8, VERSION = 12, OBRA = 16, TURNOS = 24, TRAMOS = 12, TURNO = 32 + TRAMOS * 16;
     private static final long MAGIA = 0x4C45564150554CL; // "LUPAVEL"
-    private static final long NOP_BTI_C = 0xd503245fL, PACIASP = 0xd503233fL, ANTICIPO = 20_000_000;
+    private static final long NOP_BTI_C = 0xd503245fL, PACIASP = 0xd503233fL, ANTICIPO = 100_000_000;
 
     private static final class Mapa {
         long desde, hasta, enArchivo;
@@ -99,14 +99,21 @@ final class Acelerador {
         long t0 = b.getLong(viejo), e0 = b.getLong(viejo + 8), k = b.getLong(viejo + 16);
         // El turno que se va a pisar se usa hasta t0: hay que esperar a que pase.
         while (System.nanoTime() < t0 + 1_000_000) dormir(5);
-        long inicio = System.nanoTime() + ANTICIPO, d = inicio - t0;
         ByteBuffer n = Memoria.buffer(TURNO);
-        n.putLong(0, inicio);
-        n.putLong(8, e0 + (d >> 16) * k + ((d & 0xffff) * k >> 16));
-        n.putLong(16, Math.round((f - 1) * 65536));
-        n.putLong(24, t.length / 2);
-        for (int i = 0; i < t.length; i++) n.putLong(32 + 8 * i, t[i]);
-        escribir(base + nuevo, n, TURNO);
+        n.putLong(0, b.getLong(OBRA) + 1);
+        escribir(base + OBRA, n, 8);
+        // Si el cambio llegara después de su hora de inicio, el juego vería un salto hacia atrás. Con el
+        // teléfono muy cargado puede pasar: se comprueba justo antes y, si queda poco margen, se vuelve a preparar.
+        for (long anticipo = ANTICIPO; ; anticipo = Math.min(anticipo * 2, 1_000_000_000)) {
+            long inicio = System.nanoTime() + anticipo, d = inicio - t0;
+            n.putLong(0, inicio);
+            n.putLong(8, e0 + (d >> 16) * k + ((d & 0xffff) * k >> 16));
+            n.putLong(16, Math.round((f - 1) * 65536));
+            n.putLong(24, t.length / 2);
+            for (int i = 0; i < t.length; i++) n.putLong(32 + 8 * i, t[i]);
+            escribir(base + nuevo, n, TURNO);
+            if (inicio - System.nanoTime() > anticipo / 2) break;
+        }
         n.putInt(0, cual ^ 1);
         escribir(base + CUAL, n, 4);
     }
@@ -191,7 +198,7 @@ final class Acelerador {
         }
         long d = destino - entrada;
         if (d <= 0 || !memoria.leer(d, b, 0, 16) || b.getLong(0) != MAGIA) return 0;
-        if (b.getInt(VERSION) != 1) throw new IllegalArgumentException("Cerrá el juego y volvé a abrirlo");
+        if (b.getInt(VERSION) != 2) throw new IllegalArgumentException("Cerrá el juego y volvé a abrirlo");
         return d;
     }
 
