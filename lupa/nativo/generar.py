@@ -20,14 +20,17 @@ def compilar(arq, extra):
         s = dict((n, int(d, 16)) for d, _, n in (l.split() for l in subprocess.run(
             ["llvm-nm", f"{t}/x.elf"], capture_output=True, text=True, check=True).stdout.splitlines()))
         assert s["estado"] == 0
-        if "-v" in sys.argv: print(subprocess.run(["llvm-objdump", "-d", f"{t}/x.elf"], capture_output=True, text=True).stdout)
+        codigo = subprocess.run(["llvm-objdump", "-d", f"{t}/x.elf"], capture_output=True, text=True, check=True).stdout
+        # Android reserva x18: ahí está la pila de protección de muchas bibliotecas. Pisarlo cierra el juego.
+        assert arq != "aarch64" or not re.search(r"\b[xw]18\b", codigo), "el código usa x18"
+        if "-v" in sys.argv: print(codigo)
     return datos, [s["ent_" + n] for n in NOMBRES], [s.get("puente_" + n, 0) for n in NOMBRES]
 
 
 def main():
     s = ("package app.lupa.core;\n\n/** Generado por lupa/nativo/generar.py a partir de ganchos.c. No editar a mano. */\n"
          "final class Ganchos {\n    private Ganchos() { }\n")
-    for nombre, arq, extra in (("ARM64", "aarch64", ["-mcmodel=tiny", "-mno-outline-atomics", "-mno-outline"]), ("X86_64", "x86_64", [])):
+    for nombre, arq, extra in (("ARM64", "aarch64", ["-ffixed-x18", "-mcmodel=tiny", "-mno-outline-atomics", "-mno-outline"]), ("X86_64", "x86_64", [])):
         datos, ent, pue = compilar(arq, extra)
         h = datos.hex(); print(nombre, len(datos), "bytes")
         lineas = " +\n".join(f'            "{h[i:i + 100]}"' for i in range(0, len(h), 100))

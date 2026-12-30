@@ -17,7 +17,7 @@ struct turno { L t0, e0, k, n; U r[TRAMOS * 2]; };
 struct estado { char magia[8]; int cual, version; L obra; struct turno t[2]; };
 
 __attribute__((section(".estado"), used, visibility("hidden")))
-const volatile struct estado estado = { "LUPAVEL", 0, 2, 0, {{0}} };
+const volatile struct estado estado = { "LUPAVEL", 0, 3, 0, {{0}} };
 
 #if defined(__aarch64__)
 #define NR_GETTIME 113

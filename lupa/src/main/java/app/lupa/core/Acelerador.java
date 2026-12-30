@@ -63,8 +63,10 @@ final class Acelerador {
     /** Se llama con el proceso detenido si falta(). */
     void poner(double f, boolean todo) throws IOException {
         if (!(f >= MINIMA && f <= MAXIMA)) throw new IllegalArgumentException("La velocidad va de 0,1 a 20");
-        long[] t = calcularTramos(todo);
+        if (!todo) calcularTramos(false); // Si no hay qué acelerar, que lo diga antes de tocar nada.
         if (base == 0) instalar();
+        // Recién ahora se sabe dónde quedaron los ganchos, que hay que dejar afuera.
+        long[] t = calcularTramos(todo);
         cambiar(f, t);
         factor = f;
         this.todo = todo;
@@ -198,7 +200,7 @@ final class Acelerador {
         }
         long d = destino - entrada;
         if (d <= 0 || !memoria.leer(d, b, 0, 16) || b.getLong(0) != MAGIA) return 0;
-        if (b.getInt(VERSION) != 2) throw new IllegalArgumentException("Cerrá el juego y volvé a abrirlo");
+        if (b.getInt(VERSION) != 3) throw new IllegalArgumentException("Cerrá el juego y volvé a abrirlo");
         return d;
     }
 

@@ -11,7 +11,8 @@
 #include <unistd.h>
 
 static long real(void) { struct timespec t; syscall(SYS_clock_gettime, CLOCK_MONOTONIC, &t); return t.tv_sec * 1000000000 + t.tv_nsec; }
-static long juego(int c) { struct timespec t; clock_gettime(c, &t); return t.tv_sec * 1000000000 + t.tv_nsec; }
+/* Aparte, para que guarde a dónde volver en la pila de protección (x18) cuando se compila con ella. */
+__attribute__((noinline)) static long juego(int c) { struct timespec t; clock_gettime(c, &t); return t.tv_sec * 1000000000 + t.tv_nsec; }
 static long us(void) { struct timeval t; gettimeofday(&t, 0); return t.tv_sec * 1000000 + t.tv_usec; }
 static struct timespec en(int c, long ms) {
     long n = juego(c) + ms * 1000000;
