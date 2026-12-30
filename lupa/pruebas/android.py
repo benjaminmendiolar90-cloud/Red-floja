@@ -31,7 +31,7 @@ def centro(patron, intentos=8):
         time.sleep(1)
     foto("no-aparece")
     print("VEO", re.findall(r' text="([^"]+)"', pantalla()))
-    print(sh("logcat -d -b crash; logcat -d | grep -iE 'lupa|app_process' | tail -40"))
+    print(sh("logcat -d -b crash; logcat -d -s LupaRAM AndroidRuntime | tail -40"))
     raise SystemExit(f"FALLA: no aparece {patron}")
 
 
@@ -75,10 +75,11 @@ def vida(orden="ver"):
 
 
 sh(f"am start -W -n {P}/.MainActivity"); time.sleep(2); foto("1-inicio")
+# El montaje hecho desde adb no siempre llega a las apps: se repite dentro del espacio de la nuestra.
+with open("/tmp/montar", "w") as f: f.write(f"mount --bind {T}/su {su}; ls -lZ {su}; head -n 1 {su}\n")
+adb("push", "/tmp/montar", f"{T}/montar")
 pid = sh(f"pidof {P}")
-print("DIAG", sh(f"getenforce; ls -lZ {su} {T}/s.sock 2>&1; nsenter -t {pid} -m ls -lZ {su} 2>&1; "
-                 f"nsenter -t {pid} -m head -1 {su} 2>&1; tr '\\0' '\\n' < /proc/{pid}/environ | grep ^PATH"))
-print("DIAG puente", sh(f"echo | nsenter -t {pid} -m su 10999 {su} -c 'id' 2>&1; echo | {T}/su -c id 2>&1"))
+print("en la app:", sh(f"ls -l {su}; nsenter -t {pid} -m sh {T}/montar 2>&1"), flush=True)
 tocar("Abrir panel flotante"); sh("input keyevent HOME"); time.sleep(2); foto("2-lupa")
 d = sh("dumpsys window windows"); d = d[d.index("LupaBoton}"):]
 a = list(map(int, re.search(r"frame=\[(\d+),(\d+)\]\[(\d+),(\d+)\]", d).groups()))
