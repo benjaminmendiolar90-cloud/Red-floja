@@ -82,10 +82,15 @@ r = adb("shell", f"nsenter -t $(pidof {P}) -m sh {T}/montar"); bien("pone el su 
 tocar("Abrir panel flotante"); sh("input keyevent HOME"); time.sleep(2); foto("2-lupa")
 
 
+def ventana():
+    """Lo que dice Android de la ventana de la lupa; vacío si no existe."""
+    d = sh("dumpsys window windows"); i = d.find("LupaBoton}")
+    return d[i:].split("Window #")[0] if i >= 0 else ""
+
+
 def lupa():
     """¿Está la lupa en pantalla?"""
-    d = sh("dumpsys window windows"); i = d.find("LupaBoton}")
-    return i >= 0 and "isOnScreen=true" in d[i:].split("Window #")[0]
+    v = ventana(); return "isOnScreen=true" in v and "isVisible=true" in v
 
 
 def esperar_lupa(s):
@@ -95,9 +100,22 @@ def esperar_lupa(s):
     return False
 
 
+def detalle():
+    return f"proceso {sh(f'pidof {P}') or 'ninguno'}; " + "; ".join(
+        l.strip() for l in ventana().splitlines() if re.search(r"isOnScreen|isVisible|Hidden|mHasSurface|frame=|mViewVisibility", l))
+
+
 # Como al abrir un juego: otra app encima, pantalla girada y Android cerrando la nuestra para liberar memoria.
-sh("am start -W -a android.settings.SETTINGS; settings put system accelerometer_rotation 0; settings put system user_rotation 1")
-time.sleep(3); foto("2-girada"); bien("la lupa sigue con otra app y la pantalla girada", lupa())
+sh("settings put system accelerometer_rotation 0")
+bien("la lupa aparece", esperar_lupa(5), detalle())
+sh("monkey -p com.google.android.documentsui -c android.intent.category.LAUNCHER 1"); time.sleep(4); foto("2-otra-app")
+bien("sigue con otra app encima", esperar_lupa(5), detalle())
+sh("settings put system user_rotation 1"); time.sleep(3); foto("2-girada")
+bien("sigue con la pantalla girada", esperar_lupa(5), detalle())
+sh("am start -W -a android.settings.SETTINGS"); time.sleep(3); foto("2-ajustes")
+print("     sobre Ajustes (puede ocultarla):", lupa(), detalle(), flush=True)
+sh("monkey -p com.google.android.documentsui -c android.intent.category.LAUNCHER 1"); time.sleep(3)
+bien("después de Ajustes, vuelve a verse", esperar_lupa(5), detalle())
 viejo = sh(f"pidof {P}"); sh(f"kill -9 {viejo}"); time.sleep(1)
 bien("si el sistema la cierra, vuelve sola", esperar_lupa(40) and sh(f"pidof {P}") not in ("", viejo))
 sh(f"settings put system user_rotation 0; am start -W -n {P}/.MainActivity"); time.sleep(2); foto("2-cierre")
