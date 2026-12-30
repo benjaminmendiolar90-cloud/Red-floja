@@ -121,12 +121,6 @@ jobs:
           sudo mknod -m 666 r/dev/null c 1 3; sudo mknod -m 666 r/dev/urandom c 1 9
           cp reloj r/reloj; chmod 755 r/reloj
           echo ver | sudo timeout 20 chroot r /reloj
-          # TEMPORAL: con el código anterior esta prueba tiene que fallar.
-          N=lupa/src/main/java/app/lupa/core/Ganchos.java; cp $N nuevo.java
-          git fetch -q --depth 1 origin 53e64f6332f4d673a5515abbaf246e38508c0a0a; git show FETCH_HEAD:$N > $N
-          if sudo env "PATH=$PATH" timeout 60 python3 lupa/pruebas/velocidad.py --raiz "$PWD/r" > viejo.txt 2>&1; then echo "VIEJO: pasó"; else echo "VIEJO: falló"; fi
-          grep -vE "Picked" viejo.txt | tail -6 | sed 's/^/VIEJO /'; sudo dmesg | tail -4 | sed 's/^/VIEJO /'
-          sudo pkill reloj || true; cp nuevo.java $N
           sudo env "PATH=$PATH" python3 lupa/pruebas/velocidad.py --raiz "$PWD/r"
 
   publicar:
