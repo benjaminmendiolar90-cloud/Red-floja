@@ -13,3 +13,4 @@ dependencyResolutionManagement {
 }
 rootProject.name = 'red-floja'
 include ':app'
+include ':lupa'
