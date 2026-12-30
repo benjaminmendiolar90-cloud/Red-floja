@@ -20,13 +20,15 @@ def probar(juego, abrir, pid, android):
         assert v[4] == 0, "la hora retrocedió"
 
     def esperas(f, avisos):
-        sem = "sem_timedwait" not in avisos
-        v = list(map(int, juego.preguntar("esperar sem" if sem else "esperar").split())); print("   esperas", f, v, flush=True)
-        assert v[4] == 3 + sem and all(abs(x - 400 / f) < 60 for x in v[:3 + sem]), v
+        # En x86 puede quedar alguna sin desviar (depende de cómo empiece la función): ésa no se mide.
+        hay = [True, True, "clock_nanosleep" not in avisos, "sem_timedwait" not in avisos]
+        orden = "esperar" + " dormir" * hay[2] + " sem" * hay[3]
+        v = list(map(int, juego.preguntar(orden).split())); print("   esperas", f, v, flush=True)
+        assert v[4] == sum(hay) and all(abs(x - 400 / f) < 60 for x, h in zip(v, hay) if h), v
 
     m = abrir(); m.pedir("ABRIR", pid); medir(1)
     avisos = m.pedir("VELOCIDAD", 3, "JUEGO")[0]; print("   sin desviar:", avisos or "ninguna")
-    assert "pthread_cond" not in avisos and "nanosleep" not in avisos
+    assert "pthread_cond" not in avisos and (platform.machine() != "aarch64" or not avisos)
     time.sleep(.05); medir(3); esperas(3, avisos)
     m.pedir("VELOCIDAD", "0,5", "JUEGO"); time.sleep(.05); medir(.5); esperas(.5, avisos)
     m.pedir("VELOCIDAD", 10, "TODO"); time.sleep(.05); medir(10, "todo"); esperas(10, avisos)

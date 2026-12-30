@@ -58,7 +58,8 @@ int main(void) {
             t = en(CLOCK_REALTIME, 400); e += pthread_cond_timedwait(&c, &m, &t) == ETIMEDOUT; long r1 = real();
             t = en(CLOCK_MONOTONIC, 400); e += pthread_cond_timedwait(&cm, &m, &t) == ETIMEDOUT; long r2 = real();
             pthread_mutex_unlock(&m);
-            t = en(CLOCK_MONOTONIC, 400); e += clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &t, 0) == 0; long r3 = real();
+            if (strstr(l, "dormir")) { t = en(CLOCK_MONOTONIC, 400); e += clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &t, 0) == 0; }
+            long r3 = real();
             long r4 = r3;
             if (strstr(l, "sem")) { t = en(CLOCK_REALTIME, 400); e += sem_timedwait(&s, &t) == -1 && errno == ETIMEDOUT; r4 = real(); }
             printf("%ld %ld %ld %ld %d\n", (r1 - r) / 1000000, (r2 - r1) / 1000000, (r3 - r2) / 1000000, (r4 - r3) / 1000000, e);
