@@ -18,6 +18,7 @@ int main(void) {
     int32_t *grupo = (int32_t *)(z + (1 << 20) - 8);
     *vida = 987654; *mana = 12.3f; *oro = 5000000000123LL;
     for (int i = 0; i < 5; i++) grupo[i] = 710001 + i;
+    *(float *)(z + 70000) = 3e9f; /* enorme y fijo: no "sube" aunque el redondeo sea grande */
     *(int32_t *)(z + (3 << 20)) = 710001; /* suelto: no forma grupo */
     printf("%p %p %p %p\n", (void *)vida, (void *)mana, (void *)oro, (void *)grupo);
     fflush(stdout);

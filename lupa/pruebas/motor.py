@@ -38,13 +38,29 @@ def estado(pid):
     with open(f"/proc/{pid}/stat") as f: return f.read().rsplit(")", 1)[1].split()[0]
 
 
+def compilar(t):
+    fuentes = [os.path.join(d, f) for d, _, fs in os.walk(f"{RAIZ}/src/main/java/app/lupa/core") for f in fs]
+    subprocess.run(["javac", "-encoding", "UTF-8", "-Xlint:all,-serial", "-Werror", "--release", "11", "-d", f"{t}/clases", *fuentes], check=True)
+    return f"{t}/clases"
+
+
 def main():
     with tempfile.TemporaryDirectory() as t:
         subprocess.run(["gcc", "-O1", "-o", f"{t}/victima", f"{RAIZ}/pruebas/victima.c"], check=True)
-        fuentes = [os.path.join(d, f) for d, _, fs in os.walk(f"{RAIZ}/src/main/java/app/lupa/core") for f in fs]
-        subprocess.run(["javac", "-encoding", "UTF-8", "-Xlint:all,-serial", "-Werror", "--release", "11", "-d", f"{t}/clases", *fuentes], check=True)
+        compilar(t)
         os.mkdir(f"{t}/tmp")
         juego = Charla(f"{t}/victima")
+
+        def quieto(t):
+            """Pide y espera a que el juego vuelva a dormirse: mientras tanto cambian sus datos de entrada y salida."""
+            r = Charla.preguntar(juego, t)
+            while not leyendo(): time.sleep(.002)
+            return r
+
+        def leyendo():
+            # La primera columna es la llamada en curso: 0 en x86_64 y 63 en ARM son read().
+            with open(f"/proc/{juego.p.pid}/syscall") as f: return f.read().split()[0] in ("0", "63")
+        juego.preguntar = quieto
         vida, mana, oro, grupo = (int(x, 16) for x in juego.linea().split())
         m = Motor("java", "-Xmx256m", "-cp", f"{t}/clases", "app.lupa.core.Servidor", f"{t}/tmp", "--todos")
         m.respuesta()
@@ -68,6 +84,8 @@ def main():
         m.pedir("BUSCAR", "FLOAT", ZONAS, "12.3"); assert mana in m.dirs()
         juego.preguntar("mana 14.8")
         m.pedir("REFINAR", "SUBIO_POR", "2,5"); assert m.dirs() == [mana]
+        assert m.cuantos("BUSCAR", "FLOAT", ZONAS, "3e9") == 1
+        assert m.cuantos("REFINAR", "SUBIO_POR", "2,5") == 0, "un valor que no cambió no puede haber subido"
         print("rango, distinto, qword y float: bien")
 
         # Grupo a caballo de dos tramos; el valor suelto no entra.
@@ -131,4 +149,4 @@ def main():
         print("pausa, cierre y procesos del sistema: bien")
 
 
-main()
+if __name__ == "__main__": main()
