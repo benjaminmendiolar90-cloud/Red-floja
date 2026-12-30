@@ -59,7 +59,7 @@ adb("push", VICTIMA, f"{T}/victima")
 with open("/tmp/su", "w") as f: f.write(f'#!/system/bin/sh\n{{ echo "$2"; cat; }} | nc -U {T}/s.sock\n')
 with open("/tmp/puente", "w") as f:
     f.write(f"while true; do rm -f {T}/s.sock; (sleep 1; chmod 777 {T}/s.sock) & "
-            f"nc -l -U {T}/s.sock sh -c 'read -r c; eval \"$c\"'; done\n")
+            f"nc -s {T}/s.sock -U -l sh -c 'read -r c; eval \"$c\"'; done\n")
 for f in ("su", "puente"): adb("push", f"/tmp/{f}", f"{T}/{f}")
 sh(f"chmod 755 {T}/victima {T}/su")
 juego = subprocess.Popen(["adb", "shell", f"su 10999 {T}/victima"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, bufsize=1)
@@ -75,6 +75,10 @@ def vida(orden="ver"):
 
 
 sh(f"am start -W -n {P}/.MainActivity"); time.sleep(2); foto("1-inicio")
+pid = sh(f"pidof {P}")
+print("DIAG", sh(f"getenforce; ls -lZ {su} {T}/s.sock 2>&1; nsenter -t {pid} -m ls -lZ {su} 2>&1; "
+                 f"nsenter -t {pid} -m head -1 {su} 2>&1; tr '\\0' '\\n' < /proc/{pid}/environ | grep ^PATH"))
+print("DIAG puente", sh(f"echo | nsenter -t {pid} -m su 10999 {su} -c 'id' 2>&1; echo | {T}/su -c id 2>&1"))
 tocar("Abrir panel flotante"); sh("input keyevent HOME"); time.sleep(2); foto("2-lupa")
 d = sh("dumpsys window windows"); d = d[d.index("LupaBoton}"):]
 a = list(map(int, re.search(r"frame=\[(\d+),(\d+)\]\[(\d+),(\d+)\]", d).groups()))

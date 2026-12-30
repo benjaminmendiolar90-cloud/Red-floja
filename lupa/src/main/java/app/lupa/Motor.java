@@ -82,6 +82,7 @@ final class Motor {
         try {
             p = new ProcessBuilder("su", "-c", orden).start();
         } catch (IOException e) {
+            android.util.Log.w("LupaRAM", "No se pudo ejecutar su", e);
             throw new IOException("Este teléfono no tiene root (no se encontró su)");
         }
         // Se descarta lo que escriba por error, para que no se llene el tubo.
