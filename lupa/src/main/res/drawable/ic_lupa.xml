@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Una lupa sobre celdas de memoria; una está encendida. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:pathData="M62,62 L76,76"
+        android:strokeColor="#FFB454"
+        android:strokeLineCap="round"
+        android:strokeWidth="8" />
+    <path
+        android:fillColor="#3D2A6B"
+        android:pathData="M49,49 m-19,0 a19,19 0,1 1,38 0 a19,19 0,1 1,-38 0"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="5" />
+    <path
+        android:fillColor="#8E7CC3"
+        android:pathData="M39,39h9v9h-9z M50,50h9v9h-9z M39,50h9v9h-9z" />
+    <path
+        android:fillColor="#FFB454"
+        android:pathData="M50,39h9v9h-9z" />
+</vector>
