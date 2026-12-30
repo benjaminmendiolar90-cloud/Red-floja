@@ -24,9 +24,10 @@ def pantalla(): return sh(f"rm -f {T}/u.xml; uiautomator dump {T}/u.xml >/dev/nu
 
 def centro(patron, intentos=8):
     for _ in range(intentos):
-        m = re.search(patron + r'[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', pantalla())
+        # El último: antes pueden estar la solapa o el campo con el mismo texto.
+        m = re.findall(patron + r'[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', pantalla())
         if m:
-            a = list(map(int, m.groups()))
+            a = list(map(int, m[-1]))
             return (a[0] + a[2]) // 2, (a[1] + a[3]) // 2
         time.sleep(1)
     foto("no-aparece")
@@ -82,17 +83,15 @@ tocar("Abrir panel flotante"); sh("input keyevent HOME"); time.sleep(2); foto("2
 d = sh("dumpsys window windows"); d = d[d.index("LupaBoton}"):]
 a = list(map(int, re.search(r"frame=\[(\d+),(\d+)\]\[(\d+),(\d+)\]", d).groups()))
 sh(f"input tap {(a[0] + a[2]) // 2} {(a[1] + a[3]) // 2}"); time.sleep(4); foto("3-apps")
+for _ in range(15):
+    if f"{T}/victima" in pantalla(): break
+    sh("input swipe 540 1700 540 700 300"); time.sleep(.5)
 tocar(f"{T}/victima"); foto("4-buscar")
-escribir(vida()); tocar("Buscar"); time.sleep(1)
-# "Buscar" es también el nombre de la solapa: si se tocó ésa, se busca con el botón de abajo.
-if "resultados" not in pantalla():
-    m = re.findall(r' text="Buscar"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', pantalla())[-1]
-    m = list(map(int, m))
-    escribir(vida()); sh(f"input tap {(m[0] + m[2]) // 2} {(m[1] + m[3]) // 2}"); time.sleep(3)
+escribir(vida()); tocar("Buscar"); time.sleep(3)
 foto("5-resultados")
 bien("busca", "resultados" in pantalla())
 vida("vida 986123"); escribir(986123); tocar("Refinar"); time.sleep(2); foto("6-refinado")
-bien("queda uno solo", "1 resultados" in pantalla())
+bien("queda uno solo", '"1 resultados' in pantalla())
 tocar("986123"); escribir(555); foto("7-editar"); tocar("Cambiar"); time.sleep(2)
 bien("cambia el valor", vida() == 555, str(vida()))
 tocar("555"); escribir(777); tocar("Congelar"); time.sleep(1); vida("vida 3"); time.sleep(1)

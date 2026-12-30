@@ -299,9 +299,11 @@ final class Panel {
                 try {
                     nombre = pm.getApplicationLabel(pm.getApplicationInfo(paquete, 0)).toString();
                 } catch (PackageManager.NameNotFoundException x) {
-                    // Sin ícono: va al final, con el nombre del proceso.
+                    // No es visible para esta app: se muestra el nombre del proceso.
                 }
-                filas.add(new String[]{d[0], nombre == null ? proceso : nombre, proceso, nombre == null ? "1" : "0"});
+                // Primero las que se abren desde el inicio; después los servicios.
+                filas.add(new String[]{d[0], nombre == null ? proceso : nombre, proceso,
+                        pm.getLaunchIntentForPackage(paquete) != null ? "0" : nombre != null ? "1" : "2"});
             }
             filas.sort((a, b) -> a[3].equals(b[3]) ? a[1].compareToIgnoreCase(b[1]) : a[3].compareTo(b[3]));
             for (String[] f : filas) {
