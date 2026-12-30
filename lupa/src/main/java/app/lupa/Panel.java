@@ -59,7 +59,7 @@ final class Panel {
     private final FrameLayout marcoLupa;
     private final WindowManager.LayoutParams lugarLupa, lugarPanel;
     private final FrameLayout panel;
-    private final Button app, pausa, solapaBuscar, solapaGuardados, solapaMemoria;
+    private final Button app, pausa, solapaBuscar, solapaGuardados, solapaMemoria, solapaSpeed;
     private final TextView estado;
     private final Button cancelar;
     private final FrameLayout cuerpo;
@@ -74,6 +74,8 @@ final class Panel {
     private long total = -1, desde;
     private final Map<String, Guardado> guardados = new LinkedHashMap<>();
     private String dirMemoria = "";
+    private String velocidad = "1";
+    private boolean todaLaApp;
 
     /** Los valores que se ven ahora; se vuelven a leer cada segundo. */
     private final List<String> visibles = new ArrayList<>();
@@ -126,6 +128,7 @@ final class Panel {
         solapaBuscar = e.boton("Buscar", () -> mostrar(0));
         solapaGuardados = e.boton("Guardados", () -> mostrar(1));
         solapaMemoria = e.boton("Memoria", () -> mostrar(2));
+        solapaSpeed = e.boton("Speed", () -> mostrar(3));
         estado = e.texto("Elegí una app para empezar", 13, Estilo.TENUE);
         estado.setPadding(e.dp(4), e.dp(4), e.dp(4), e.dp(4));
         cancelar = e.boton("Cancelar", motor::cancelar);
@@ -136,7 +139,7 @@ final class Panel {
         c.addView(e.fila(app, pausa, ocultar, fin));
         ((LinearLayout.LayoutParams) app.getLayoutParams()).weight = 2;
         app.setSingleLine(true);
-        c.addView(e.fila(solapaBuscar, solapaGuardados, solapaMemoria));
+        c.addView(e.fila(solapaBuscar, solapaGuardados, solapaMemoria, solapaSpeed));
         LinearLayout linea = e.fila(estado, cancelar);
         ((LinearLayout.LayoutParams) estado.getLayoutParams()).weight = 3;
         c.addView(linea);
@@ -267,9 +270,11 @@ final class Panel {
         e.resaltar(solapaBuscar, cual == 0);
         e.resaltar(solapaGuardados, cual == 1);
         e.resaltar(solapaMemoria, cual == 2);
+        e.resaltar(solapaSpeed, cual == 3);
         if (cual == 0) pantallaBuscar(new ArrayList<>());
         else if (cual == 1) pantallaGuardados();
-        else pantallaMemoria(new ArrayList<>());
+        else if (cual == 2) pantallaMemoria(new ArrayList<>());
+        else pantallaSpeed();
         if (cual == 0 && total > 0 && !ocupado) cargarResultados();
     }
 
@@ -320,6 +325,7 @@ final class Panel {
             guardados.clear();
             total = -1;
             dirMemoria = "";
+            velocidad = "1";
             marcarPausa(false);
             mostrar(0);
         }, "ABRIR", pid);
@@ -614,6 +620,44 @@ final class Panel {
             dirMemoria = Long.toHexString(d);
             pantallaMemoria(datos);
         }, "VOLCAR", Long.toHexString(d), Integer.toString(FILAS_MEMORIA * 16));
+    }
+
+    // ---- Velocidad
+
+    private void pantallaSpeed() {
+        LinearLayout c = pantalla(null);
+        TextView actual = e.texto("Velocidad: " + velocidad + "x", 20, Estilo.ACENTO);
+        actual.setPadding(e.dp(4), e.dp(4), e.dp(4), e.dp(8));
+        c.addView(actual);
+        for (String[] f : new String[][]{{"0.5", "1", "1.5", "2"}, {"3", "4", "5", "10"}}) {
+            Button[] b = new Button[f.length];
+            for (int i = 0; i < f.length; i++) {
+                String v = f[i];
+                b[i] = e.boton(v + "x", () -> acelerar(v));
+                e.resaltar(b[i], v.equals(velocidad));
+            }
+            c.addView(e.fila(b));
+        }
+        EditText otra = e.campo("Otra: de 0.1 a 20", "");
+        c.addView(e.fila(otra, e.boton("Aplicar", () -> acelerar(otra.getText().toString().trim().replace(',', '.')))));
+        c.addView(e.fila(e.boton(todaLaApp ? "Modo: toda la app" : "Modo: sólo el juego", () -> {
+            todaLaApp = !todaLaApp;
+            if (velocidad.equals("1")) mostrar(3);
+            else acelerar(velocidad);
+        })));
+        nota(c, "«Sólo el juego» sirve para la mayoría y es más estable. Si no cambia nada, probá «Toda la app»: "
+                + "alcanza a los juegos hechos en Java, pero puede trabar animaciones o sonido.\n\n"
+                + "No acelera los juegos de 32 bits, los que llevan el tiempo en su servidor ni los que avanzan un paso por cuadro. "
+                + "Empezá con 2x: a más velocidad, algunos juegos fallan. Después de usarla, el juego conserva la hora "
+                + "adelantada hasta que lo cierres.");
+    }
+
+    private void acelerar(String v) {
+        pedir("Cambiando la velocidad…", (fin, datos) -> {
+            velocidad = v;
+            if (solapa == 3) mostrar(3);
+            if (!fin.isEmpty()) estado.setText("Aplicada, pero el juego podría trabarse al esperar (" + fin + ")");
+        }, "VELOCIDAD", v, todaLaApp ? "TODO" : "JUEGO");
     }
 
     // ---- Mover la lupa

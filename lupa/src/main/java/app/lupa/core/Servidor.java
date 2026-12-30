@@ -43,6 +43,7 @@ public final class Servidor {
     private volatile boolean cancelar;
     private Memoria memoria; // se cambia sólo con el candado
     private Busqueda busqueda;
+    private Acelerador acelerador; // también con el candado
     private boolean pausado;
 
     private Servidor(File carpeta, boolean todos, PrintStream salida) {
@@ -190,6 +191,15 @@ public final class Servidor {
                 }
                 return "";
             }
+            case "VELOCIDAD": { // FACTOR JUEGO|TODO
+                double f;
+                try {
+                    f = Double.parseDouble(p[1].trim().replace(',', '.'));
+                } catch (NumberFormatException e) {
+                    throw new IllegalArgumentException("No es una velocidad válida: " + p[1]);
+                }
+                return velocidad(f, p[2].equals("TODO"));
+            }
             case "PAUSA": senal("-STOP"); pausado = true; return "";
             case "SEGUIR": senal("-CONT"); pausado = false; return "";
             case "LIMPIAR": soltarBusqueda(); return "";
@@ -222,13 +232,38 @@ public final class Servidor {
         return memoria.escribir(dir, b, t.bytes);
     }
 
+    private String velocidad(double f, boolean todo) throws IOException {
+        synchronized (candado) {
+            if (acelerador == null) acelerador = new Acelerador(memoria);
+            boolean detener = acelerador.falta() && !pausado;
+            // La primera vez se cambia código: mejor con el juego quieto.
+            if (detener) {
+                senal("-STOP");
+                Acelerador.dormir(40);
+            }
+            try {
+                acelerador.poner(f, todo);
+            } finally {
+                if (detener) senal("-CONT");
+            }
+            return String.join(", ", acelerador.sinDesviar);
+        }
+    }
+
     private void congelar() {
         ByteBuffer b = Memoria.buffer(8);
-        while (true) {
+        for (int vuelta = 1; ; vuelta++) {
             synchronized (candado) {
                 if (memoria != null) {
                     for (Map.Entry<Long, Fijo> e : fijos.entrySet()) {
                         escribir(b, e.getValue().tipo, e.getKey(), e.getValue().valor);
+                    }
+                    if (acelerador != null && vuelta % 40 == 0) {
+                        try {
+                            acelerador.actualizar();
+                        } catch (IOException | IllegalArgumentException e) {
+                            // Se está cerrando; el próximo pedido lo va a informar.
+                        }
                     }
                 }
             }
@@ -288,6 +323,12 @@ public final class Servidor {
         pausado = false;
         synchronized (candado) {
             fijos.clear();
+            try {
+                if (acelerador != null) acelerador.normal();
+            } catch (IOException e) {
+                // Ya no existe.
+            }
+            acelerador = null;
             memoria.close();
             memoria = null;
         }
