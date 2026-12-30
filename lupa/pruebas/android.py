@@ -31,7 +31,7 @@ def centro(patron, intentos=8):
         time.sleep(1)
     foto("no-aparece")
     print("VEO", re.findall(r' text="([^"]+)"', pantalla()))
-    print(sh("logcat -d -b crash; logcat -d -s LupaRAM AndroidRuntime | tail -40"))
+    print(sh("logcat -d -b crash; logcat -d -s LupaRAM | head -40"))
     raise SystemExit(f"FALLA: no aparece {patron}")
 
 
@@ -64,7 +64,7 @@ for f in ("su", "puente"): adb("push", f"/tmp/{f}", f"{T}/{f}")
 sh(f"chmod 755 {T}/victima {T}/su")
 juego = subprocess.Popen(["adb", "shell", f"su 10999 {T}/victima"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, bufsize=1)
 print("direcciones", juego.stdout.readline().strip())
-su = sh("which su"); print("montar", adb("shell", f"mount --bind {T}/su {su}"), su)
+su = sh("which su"); sh(f"cp {su} {T}/su-real; chmod 755 {T}/su-real"); print("montar", adb("shell", f"mount --bind {T}/su {su}"), su)
 puente = subprocess.Popen(["adb", "shell", f"sh {T}/puente"], stdin=subprocess.DEVNULL)
 time.sleep(2)
 
@@ -78,8 +78,11 @@ sh(f"am start -W -n {P}/.MainActivity"); time.sleep(2); foto("1-inicio")
 # El montaje hecho desde adb no siempre llega a las apps: se repite dentro del espacio de la nuestra.
 with open("/tmp/montar", "w") as f: f.write(f"mount --bind {T}/su {su}; ls -lZ {su}; head -n 1 {su}\n")
 adb("push", "/tmp/montar", f"{T}/montar")
+with open("/tmp/probar", "w") as f: f.write(f"id; {su} -c id; echo salida $?\n")
+adb("push", "/tmp/probar", f"{T}/probar")
 pid = sh(f"pidof {P}")
 print("en la app:", sh(f"ls -l {su}; nsenter -t {pid} -m sh {T}/montar 2>&1"), flush=True)
+print("como una app:", sh(f"stat -c '%A %U %G %n' /system/xbin {T} {su}; getenforce; {T}/su-real 10999 sh {T}/probar 2>&1"), flush=True)
 tocar("Abrir panel flotante"); sh("input keyevent HOME"); time.sleep(2); foto("2-lupa")
 d = sh("dumpsys window windows"); d = d[d.index("LupaBoton}"):]
 a = list(map(int, re.search(r"frame=\[(\d+),(\d+)\]\[(\d+),(\d+)\]", d).groups()))
