@@ -76,7 +76,7 @@ jobs:
       - uses: actions/checkout@v4
       - run: |
           "$ANDROID_NDK_LATEST_HOME"/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android35-clang \
-            -O2 -o reloj lupa/pruebas/reloj.c -Wl,--no-as-needed -lm -ldl -llog -lz
+            -O2 -fsanitize=shadow-call-stack -ffixed-x18 -o reloj lupa/pruebas/reloj.c -Wl,--no-as-needed -lm -ldl -llog -lz
       - uses: actions/upload-artifact@v4
         with:
           name: reloj-arm
