@@ -76,7 +76,6 @@ final class Panel {
     private String dirMemoria = "";
     private String velocidad = "1";
     private boolean todaLaApp;
-    private boolean moverHora;
 
     /** Los valores que se ven ahora; se vuelven a leer cada segundo. */
     private final List<String> visibles = new ArrayList<>();
@@ -327,7 +326,6 @@ final class Panel {
             total = -1;
             dirMemoria = "";
             velocidad = "1";
-            moverHora = false;
             marcarPausa(false);
             mostrar(0);
         }, "ABRIR", pid);
@@ -631,7 +629,7 @@ final class Panel {
         TextView actual = e.texto("Velocidad: " + velocidad + "x", 20, Estilo.ACENTO);
         actual.setPadding(e.dp(4), e.dp(4), e.dp(4), e.dp(8));
         c.addView(actual);
-        for (String[] f : new String[][]{{"0.5", "1", "1.5", "2"}, {"3", "4", "5", "10"}}) {
+        for (String[] f : new String[][]{{"0.3", "0.5", "0.7", "1", "1.5"}, {"2", "3", "4", "5", "10"}}) {
             Button[] b = new Button[f.length];
             for (int i = 0; i < f.length; i++) {
                 String v = f[i];
@@ -647,16 +645,6 @@ final class Panel {
             if (velocidad.equals("1")) mostrar(3);
             else acelerar(velocidad);
         })));
-        c.addView(e.fila(e.boton(moverHora ? "Hora del teléfono: SE MUEVE" : "Hora del teléfono: normal", () -> {
-            boolean nuevo = !moverHora;
-            pedir("Cambiando la hora…", (fin, datos) -> {
-                moverHora = nuevo;
-                if (solapa == 3) mostrar(3);
-            }, "HORA", nuevo ? "1" : "0");
-        })));
-        nota(c, "Mover la hora cambia la de todo el teléfono (a 5040x, sea cual sea la del juego): pueden fallar páginas, sesiones y "
-                + "códigos de verificación. El juego verá avanzar la fecha todavía más rápido. Apagalo para restaurarla; "
-                + "si la app se cierra mal, activá la hora automática en Ajustes.");
         nota(c, "«Sólo el juego» sirve para la mayoría y es más estable. Si no cambia nada, probá «Toda la app»: "
                 + "alcanza a los juegos hechos en Java, pero puede trabar animaciones o sonido.\n\n"
                 + "No acelera los juegos de 32 bits, los que llevan el tiempo en su servidor ni los que avanzan un paso por cuadro. "
