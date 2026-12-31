@@ -76,6 +76,7 @@ final class Panel {
     private String dirMemoria = "";
     private String velocidad = "1";
     private boolean todaLaApp;
+    private boolean moverHora;
 
     /** Los valores que se ven ahora; se vuelven a leer cada segundo. */
     private final List<String> visibles = new ArrayList<>();
@@ -326,6 +327,7 @@ final class Panel {
             total = -1;
             dirMemoria = "";
             velocidad = "1";
+            moverHora = false;
             marcarPausa(false);
             mostrar(0);
         }, "ABRIR", pid);
@@ -638,13 +640,23 @@ final class Panel {
             }
             c.addView(e.fila(b));
         }
-        EditText otra = e.campo("Otra: de 0.1 a 20", "");
+        EditText otra = e.campo("Otra: de 0.1 a 8000", "");
         c.addView(e.fila(otra, e.boton("Aplicar", () -> acelerar(otra.getText().toString().trim().replace(',', '.')))));
         c.addView(e.fila(e.boton(todaLaApp ? "Modo: toda la app" : "Modo: sólo el juego", () -> {
             todaLaApp = !todaLaApp;
             if (velocidad.equals("1")) mostrar(3);
             else acelerar(velocidad);
         })));
+        c.addView(e.fila(e.boton(moverHora ? "Hora del teléfono: SE MUEVE" : "Hora del teléfono: normal", () -> {
+            boolean nuevo = !moverHora;
+            pedir("Cambiando la hora…", (fin, datos) -> {
+                moverHora = nuevo;
+                if (solapa == 3) mostrar(3);
+            }, "HORA", nuevo ? "1" : "0");
+        })));
+        nota(c, "Mover la hora cambia la de todo el teléfono (como mucho a 60x): pueden fallar páginas, sesiones y "
+                + "códigos de verificación. El juego verá avanzar la fecha cerca del doble. Apagalo para restaurarla; "
+                + "si la app se cierra mal, activá la hora automática en Ajustes.");
         nota(c, "«Sólo el juego» sirve para la mayoría y es más estable. Si no cambia nada, probá «Toda la app»: "
                 + "alcanza a los juegos hechos en Java, pero puede trabar animaciones o sonido.\n\n"
                 + "No acelera los juegos de 32 bits, los que llevan el tiempo en su servidor ni los que avanzan un paso por cuadro. "

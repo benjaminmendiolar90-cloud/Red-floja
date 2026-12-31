@@ -45,6 +45,8 @@ public final class Servidor {
     private Busqueda busqueda;
     private Acelerador acelerador; // también con el candado
     private boolean pausado;
+    private final Reloj reloj = new Reloj();
+    private double factorActual = 1;
 
     private Servidor(File carpeta, boolean todos, PrintStream salida) {
         this.carpeta = carpeta;
@@ -104,6 +106,10 @@ public final class Servidor {
             case "PROCESOS": return procesos();
             case "ABRIR": return abrir(Integer.parseInt(p[1]));
             case "CERRAR": cerrar(); return "";
+            case "HORA": // 1 = mover la hora del teléfono, 0 = restaurarla
+                if (p[1].equals("1")) reloj.activar(factorActual);
+                else reloj.restaurar();
+                return "";
         }
         if (memoria == null) throw new IllegalArgumentException("Primero elegí una app");
         if (!new File("/proc/" + memoria.pid + "/mem").exists()) {
@@ -243,6 +249,8 @@ public final class Servidor {
             }
             try {
                 acelerador.poner(f, todo);
+                factorActual = f;
+                reloj.velocidad(f);
             } finally {
                 if (detener) senal("-CONT");
             }
@@ -253,6 +261,13 @@ public final class Servidor {
     private void congelar() {
         ByteBuffer b = Memoria.buffer(8);
         for (int vuelta = 1; ; vuelta++) {
+            if (vuelta % 20 == 0) {
+                try {
+                    reloj.avanzar();
+                } catch (IOException e) {
+                    // Se vuelve a intentar en un segundo.
+                }
+            }
             synchronized (candado) {
                 if (memoria != null) {
                     for (Map.Entry<Long, Fijo> e : fijos.entrySet()) {
@@ -312,6 +327,8 @@ public final class Servidor {
     }
 
     private void cerrar() throws IOException {
+        reloj.restaurar();
+        factorActual = 1;
         if (memoria == null) return;
         if (pausado) {
             try {

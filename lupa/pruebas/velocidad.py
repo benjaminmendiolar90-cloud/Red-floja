@@ -34,7 +34,7 @@ def probar(juego, abrir, pid, android):
     m.pedir("VELOCIDAD", 10, "TODO"); time.sleep(.15); medir(10, "todo"); esperas(10, avisos)
     for i in range(40): m.pedir("VELOCIDAD", 1 + i % 5, "TODO" if i % 2 else "JUEGO")
     m.pedir("VELOCIDAD", 2, "JUEGO"); time.sleep(.15); medir(2)
-    for malo in ("0", "21", "-1", "NaN", "hola"): m.falla("VELOCIDAD", malo, "JUEGO")
+    for malo in ("0", "8001", "-1", "NaN", "hola"): m.falla("VELOCIDAD", malo, "JUEGO")
     medir(2)
     # Al cerrar la app el juego vuelve a su velocidad; al reabrirla se reutiliza lo instalado.
     m.p.stdin.close(); m.p.wait(15); time.sleep(.15); medir(1); esperas(1, avisos)

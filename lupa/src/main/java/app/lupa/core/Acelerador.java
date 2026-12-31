@@ -20,7 +20,7 @@ import java.util.Set;
  * hora. Todo queda en la memoria de ese proceso: no toca archivos, y al cerrar el juego no queda nada.
  */
 final class Acelerador {
-    static final double MINIMA = 0.1, MAXIMA = 20;
+    static final double MINIMA = 0.1, MAXIMA = 8000;
 
     private static final String[] FUNCIONES = {"clock_gettime", "gettimeofday", "pthread_cond_timedwait",
             "pthread_cond_timedwait_monotonic_np", "pthread_cond_clockwait", "sem_timedwait",
@@ -62,7 +62,7 @@ final class Acelerador {
 
     /** Se llama con el proceso detenido si falta(). */
     void poner(double f, boolean todo) throws IOException {
-        if (!(f >= MINIMA && f <= MAXIMA)) throw new IllegalArgumentException("La velocidad va de 0,1 a 20");
+        if (!(f >= MINIMA && f <= MAXIMA)) throw new IllegalArgumentException("La velocidad va de 0,1 a 8000");
         long[] t = calcularTramos(todo);
         if (base == 0) instalar();
         cambiar(f, t);
