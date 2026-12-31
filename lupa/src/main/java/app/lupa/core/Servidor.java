@@ -46,7 +46,6 @@ public final class Servidor {
     private Acelerador acelerador; // también con el candado
     private boolean pausado;
     private final Reloj reloj = new Reloj();
-    private double factorActual = 1;
 
     private Servidor(File carpeta, boolean todos, PrintStream salida) {
         this.carpeta = carpeta;
@@ -107,7 +106,7 @@ public final class Servidor {
             case "ABRIR": return abrir(Integer.parseInt(p[1]));
             case "CERRAR": cerrar(); return "";
             case "HORA": // 1 = mover la hora del teléfono, 0 = restaurarla
-                if (p[1].equals("1")) reloj.activar(factorActual);
+                if (p[1].equals("1")) reloj.activar();
                 else reloj.restaurar();
                 return "";
         }
@@ -249,8 +248,6 @@ public final class Servidor {
             }
             try {
                 acelerador.poner(f, todo);
-                factorActual = f;
-                reloj.velocidad(f);
             } finally {
                 if (detener) senal("-CONT");
             }
@@ -328,7 +325,6 @@ public final class Servidor {
 
     private void cerrar() throws IOException {
         reloj.restaurar();
-        factorActual = 1;
         if (memoria == null) return;
         if (pausado) {
             try {

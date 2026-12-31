@@ -654,8 +654,8 @@ final class Panel {
                 if (solapa == 3) mostrar(3);
             }, "HORA", nuevo ? "1" : "0");
         })));
-        nota(c, "Mover la hora cambia la de todo el teléfono (como mucho a 60x): pueden fallar páginas, sesiones y "
-                + "códigos de verificación. El juego verá avanzar la fecha cerca del doble. Apagalo para restaurarla; "
+        nota(c, "Mover la hora cambia la de todo el teléfono (a 5040x, sea cual sea la del juego): pueden fallar páginas, sesiones y "
+                + "códigos de verificación. El juego verá avanzar la fecha todavía más rápido. Apagalo para restaurarla; "
                 + "si la app se cierra mal, activá la hora automática en Ajustes.");
         nota(c, "«Sólo el juego» sirve para la mayoría y es más estable. Si no cambia nada, probá «Toda la app»: "
                 + "alcanza a los juegos hechos en Java, pero puede trabar animaciones o sonido.\n\n"

@@ -8,37 +8,28 @@ import java.nio.file.Files;
 import java.nio.file.Paths;
 
 /**
- * Hace avanzar la hora del teléfono a la velocidad elegida (como mucho MAXIMA) y la devuelve al apagarlo.
+ * Hace avanzar la hora del teléfono a VELOCIDAD, sin importar la del juego, y la devuelve al apagarlo.
  * Sólo lo usa Servidor, como root y en Android. Las cuentas parten del tiempo desde el encendido, que no
  * cambia al mover la hora.
  */
 final class Reloj {
-    static final double MAXIMA = 60;
+    static final double VELOCIDAD = 5040;
 
     private boolean activo;
     private String automatica = "1";
-    private double horaReal, encendidoReal, hora, encendido, factor = 1;
+    private double horaReal, encendidoReal;
 
-    synchronized void activar(double f) throws IOException {
+    synchronized void activar() throws IOException {
         if (activo) return;
         automatica = correr("settings", "get", "global", "auto_time");
         correr("settings", "put", "global", "auto_time", "0");
-        horaReal = hora = System.currentTimeMillis() / 1000.0;
-        encendidoReal = encendido = desdeEncendido();
-        factor = Math.min(f, MAXIMA);
+        horaReal = System.currentTimeMillis() / 1000.0;
+        encendidoReal = desdeEncendido();
         activo = true;
     }
 
-    synchronized void velocidad(double f) throws IOException {
-        if (!activo) return;
-        double ahora = desdeEncendido();
-        hora += (ahora - encendido) * factor;
-        encendido = ahora;
-        factor = Math.min(f, MAXIMA);
-    }
-
     synchronized void avanzar() throws IOException {
-        if (activo && factor != 1) poner(hora + (desdeEncendido() - encendido) * factor);
+        if (activo) poner(horaReal + (desdeEncendido() - encendidoReal) * VELOCIDAD);
     }
 
     synchronized void restaurar() throws IOException {
