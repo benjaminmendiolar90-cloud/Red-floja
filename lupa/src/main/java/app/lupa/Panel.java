@@ -1,6 +1,7 @@
 package app.lupa;
 
 import android.content.Context;
+import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.graphics.PixelFormat;
 import android.graphics.Typeface;
@@ -48,6 +49,7 @@ final class Panel {
     private static final class Guardado {
         String tipo, dir, valor;
         boolean congelado;
+        String nombre = "";
     }
 
     private final Context contexto;
@@ -70,7 +72,7 @@ final class Panel {
 
     private String tipo = TIPOS[0], tipoBusqueda = TIPOS[0], textoValor = "";
     private final Set<String> zonas = new LinkedHashSet<>(Arrays.asList("NATIVA", "DATOS", "ANONIMA", "JAVA"));
-    private String nombreApp;
+    private String nombreApp, proceso;
     private long total = -1, desde;
     private final Map<String, Guardado> guardados = new LinkedHashMap<>();
     private String dirMemoria = "";
@@ -217,7 +219,7 @@ final class Panel {
         ocupado = true;
         esconderTeclado();
         estado.setText(haciendo);
-        cancelar.setVisibility(partes[0].equals("BUSCAR") || partes[0].equals("REFINAR") || partes[0].equals("ESCRIBIRTODO")
+        cancelar.setVisibility(partes[0].equals("BUSCAR") || partes[0].equals("REFINAR") || partes[0].equals("UBICAR") || partes[0].equals("ESCRIBIRTODO")
                 ? View.VISIBLE : View.GONE);
         motor.pedir((fin, datos, error) -> {
             ocupado = false;
@@ -312,15 +314,16 @@ final class Panel {
             }
             filas.sort((a, b) -> a[3].equals(b[3]) ? a[1].compareToIgnoreCase(b[1]) : a[3].compareTo(b[3]));
             for (String[] f : filas) {
-                opcion(c, f[1].equals(f[2]) ? f[1] : f[1] + "\n" + f[2], () -> abrirApp(f[0], f[1]));
+                opcion(c, f[1].equals(f[2]) ? f[1] : f[1] + "\n" + f[2], () -> abrirApp(f[0], f[1], f[2]));
             }
         }, "PROCESOS");
     }
 
-    private void abrirApp(String pid, String nombre) {
+    private void abrirApp(String pid, String nombre, String cual) {
         // Las direcciones guardadas son de la app anterior, y el motor suelta lo congelado al cambiar.
         pedir("Abriendo…", (fin, datos) -> {
             nombreApp = nombre;
+            proceso = cual;
             app.setText(nombre);
             guardados.clear();
             total = -1;
@@ -503,11 +506,20 @@ final class Panel {
             mostrar(2);
             verMemoria(0);
         })));
+        if (g != null) {
+            EditText nombre = e.campo("Nombre (ej: Goles rival)", g.nombre);
+            c.addView(e.fila(nombre, e.boton("Poner nombre", () -> {
+                g.nombre = nombre.getText().toString().replace('\t', ' ').replace('\n', ' ').trim();
+                alVolver.run();
+            })));
+        }
         c.addView(e.fila(e.boton("Volver", alVolver)));
     }
 
     private Guardado guardar(String t, String dir, String valor) {
         Guardado g = new Guardado();
+        Guardado antes = guardados.get(dir);
+        if (antes != null) g.nombre = antes.nombre;
         g.tipo = t;
         g.dir = dir;
         g.valor = valor;
@@ -550,16 +562,86 @@ final class Panel {
 
     private void pantallaGuardados() {
         LinearLayout c = pantalla(null);
+        if (proceso != null) {
+            c.addView(e.fila(e.boton("Guardar perfil", () -> guardarPerfil(new ArrayList<>(guardados.values()), 0, new ArrayList<>())),
+                    e.boton("Aplicar perfil", this::aplicarPerfil)));
+        }
         if (guardados.isEmpty()) {
             nota(c, "Todavía no guardaste nada. Tocá un resultado y elegí Guardar o Congelar. "
                     + "Las direcciones dejan de servir cuando la app se cierra.");
             return;
         }
         for (Guardado g : new ArrayList<>(guardados.values())) {
-            filaValor(c, g.tipo, g.dir, "…", g.congelado ? g.tipo + " · congelado en " + g.valor : g.tipo,
+            String marca = (g.nombre.isEmpty() ? "" : g.nombre + " · ") + g.tipo;
+            filaValor(c, g.tipo, g.dir, "…", g.congelado ? marca + " · congelado en " + g.valor : marca,
                     () -> editar(g.tipo, g.dir, () -> mostrar(1)));
             if (g.congelado) c.addView(e.fila(e.boton("Descongelar", () -> soltar(g, () -> mostrar(1)))));
         }
+    }
+
+    // ---- Perfiles: lo guardado de cada juego, para volver a aplicarlo
+
+    private SharedPreferences perfiles() {
+        return contexto.getSharedPreferences("perfiles", Context.MODE_PRIVATE);
+    }
+
+    /** Una línea por valor: nombre, tipo, congelado, valor y huella. */
+    private void guardarPerfil(List<Guardado> lista, int i, List<String> lineas) {
+        if (lista.isEmpty()) {
+            estado.setText("Primero guardá o congelá algún valor");
+            return;
+        }
+        if (i == lista.size()) {
+            // Si no se reconoció ninguno, se conserva el perfil anterior.
+            if (!lineas.isEmpty()) perfiles().edit().putString(proceso, String.join("\n", lineas)).apply();
+            estado.setText("Perfil: " + lineas.size() + " de " + lista.size() + " valores guardados"
+                    + (lineas.size() < lista.size() ? ". Los demás no se pueden reconocer" : ""));
+            return;
+        }
+        Guardado g = lista.get(i);
+        pedir("Guardando perfil…", (fin, datos) -> {
+            if (!fin.isEmpty()) {
+                lineas.add(String.join("\t", g.nombre, g.tipo, g.congelado ? "1" : "0", g.valor, fin));
+            }
+            guardarPerfil(lista, i + 1, lineas);
+        }, "HUELLA", g.tipo, g.dir);
+    }
+
+    private void aplicarPerfil() {
+        String texto = perfiles().getString(proceso, "");
+        if (texto.isEmpty()) {
+            estado.setText("Este juego todavía no tiene perfil");
+            return;
+        }
+        aplicar(texto.split("\n"), 0, 0);
+    }
+
+    private void aplicar(String[] lineas, int i, int hechos) {
+        if (i == lineas.length) {
+            mostrar(1);
+            estado.setText("Perfil: " + hechos + " de " + lineas.length + " valores aplicados"
+                    + (hechos < lineas.length ? ". Los demás no aparecieron o hay varios iguales" : ""));
+            return;
+        }
+        String[] p = lineas[i].split("\t", -1);
+        if (p.length != 5) {
+            aplicar(lineas, i + 1, hechos);
+            return;
+        }
+        pedir("Buscando " + (p[0].isEmpty() ? "valor " + (i + 1) : p[0]) + "…", (dir, datos) -> {
+            if (dir.isEmpty()) {
+                aplicar(lineas, i + 1, hechos);
+                return;
+            }
+            Runnable listo = () -> {
+                Guardado g = guardar(p[1], dir, p[3]);
+                g.nombre = p[0];
+                g.congelado = p[2].equals("1");
+                aplicar(lineas, i + 1, hechos + 1);
+            };
+            if (p[3].isEmpty()) listo.run();
+            else pedir("Aplicando…", (fin, d) -> listo.run(), p[2].equals("1") ? "CONGELAR" : "ESCRIBIR", p[1], dir, p[3]);
+        }, "UBICAR", p[4]);
     }
 
     // ---- Memoria

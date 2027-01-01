@@ -61,12 +61,22 @@ def main():
             # La primera columna es la llamada en curso: 0 en x86_64 y 63 en ARM son read().
             with open(f"/proc/{juego.p.pid}/syscall") as f: return f.read().split()[0] in ("0", "63")
         juego.preguntar = quieto
-        vida, mana, oro, grupo = (int(x, 16) for x in juego.linea().split())
+        vida, mana, oro, grupo, marcado = (int(x, 16) for x in juego.linea().split())
         m = Motor("java", "-Xmx256m", "-cp", f"{t}/clases", "app.lupa.core.Servidor", f"{t}/tmp", "--todos")
         m.respuesta()
         pid = juego.p.pid
         assert any(d[0] == str(pid) for d in m.pedir("PROCESOS")[1])
         assert "elegí una app" in m.falla("BUSCAR", "DWORD", ZONAS, "1")
+        m.pedir("ABRIR", pid)
+
+        # Perfiles: la huella sirve en otra ejecución del juego, y sin datos alrededor no se guarda.
+        huella = m.pedir("HUELLA", "DWORD", f"{marcado:x}")[0]
+        assert huella and m.pedir("HUELLA", "DWORD", f"{vida:x}")[0] == ""
+        otro = Charla(f"{t}/victima")
+        nuevo = int(otro.linea().split()[4], 16)
+        m.pedir("ABRIR", otro.p.pid)
+        assert int(m.pedir("UBICAR", huella)[0], 16) == nuevo
+        otro.p.kill(); otro.p.wait()
         m.pedir("ABRIR", pid)
 
         # Exacta, edición y refinado.

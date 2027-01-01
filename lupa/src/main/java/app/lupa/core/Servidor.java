@@ -200,6 +200,13 @@ public final class Servidor {
                 }
                 return velocidad(f, p[2].equals("TODO"));
             }
+            case "HUELLA": // TIPO DIR
+                return Huella.crear(memoria, direccion(p[2]), Tipo.valueOf(p[1]).bytes);
+            case "UBICAR": { // HUELLA
+                cancelar = false;
+                long d = Huella.ubicar(memoria, p[1], this::avance);
+                return d < 0 ? "" : Long.toHexString(d);
+            }
             case "PAUSA": senal("-STOP"); pausado = true; return "";
             case "SEGUIR": senal("-CONT"); pausado = false; return "";
             case "LIMPIAR": soltarBusqueda(); return "";

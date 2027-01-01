@@ -20,7 +20,11 @@ int main(void) {
     for (int i = 0; i < 5; i++) grupo[i] = 710001 + i;
     *(float *)(z + 70000) = 3e9f; /* enorme y fijo: no "sube" aunque el redondeo sea grande */
     *(int32_t *)(z + (3 << 20)) = 710001; /* suelto: no forma grupo */
-    printf("%p %p %p %p\n", (void *)vida, (void *)mana, (void *)oro, (void *)grupo);
+    /* Un valor rodeado de datos propios, para reconocerlo al volver a abrir. */
+    int32_t *marcado = (int32_t *)(z + (5 << 20));
+    for (int i = -16; i <= 16; i++) marcado[i] = 0x5eed0000 + 7 * i;
+    *marcado = 31;
+    printf("%p %p %p %p %p\n", (void *)vida, (void *)mana, (void *)oro, (void *)grupo, (void *)marcado);
     fflush(stdout);
     while (fgets(l, sizeof l, stdin)) {
         if (sscanf(l, "%31s %lf", que, &v) == 2) {
